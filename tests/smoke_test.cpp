@@ -454,6 +454,68 @@ private slots:
     }
 
 
+    void indexCollectionsMergeCaseInsensitive()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("index-case.sqlite")));
+        Entry upper = Entry::create(QStringLiteral("primeira"));
+        upper.collection = QStringLiteral("Radio");
+        QVERIFY(repository.add(upper));
+        Entry lower = Entry::create(QStringLiteral("segunda"));
+        lower.collection = QStringLiteral("radio");
+        QVERIFY(repository.add(lower));
+
+        int collectionItems = 0;
+        for (const QVariant &value : repository.indexItems()) {
+            const QVariantMap item = value.toMap();
+            if (item.value(QStringLiteral("type")).toString() == QStringLiteral("collection")) {
+                ++collectionItems;
+                QCOMPARE(item.value(QStringLiteral("count")).toInt(), 2);
+                QVERIFY(item.value(QStringLiteral("name")).toString().compare(QStringLiteral("Radio"), Qt::CaseInsensitive) == 0);
+            }
+        }
+        QCOMPARE(collectionItems, 1);
+    }
+
+    void migrationGhostAppearsAtOriginAndUndoRemovesIt()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("migration-ghost.sqlite")));
+        Entry entry = Entry::create(QStringLiteral("registro migrado"));
+        const QString id = entry.id;
+        const QDate origin = entry.createdLocalDate;
+        QVERIFY(repository.add(entry));
+
+        const QString destination = origin.addMonths(2).toString(QStringLiteral("yyyy-MM"));
+        QVERIFY(repository.schedule(id, QString(), destination));
+
+        const QVariantList ghosts = repository.migrationGhostsForMonth(origin);
+        QCOMPARE(ghosts.size(), 1);
+        QCOMPARE(ghosts.first().toMap().value(QStringLiteral("id")).toString(), id);
+        QVERIFY(ghosts.first().toMap().value(QStringLiteral("is_ghost")).toBool());
+
+        QVERIFY(repository.undo());
+        QVERIFY(repository.migrationGhostsForMonth(origin).isEmpty());
+    }
+
+    void futureEntriesAreChronological()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("future-order.sqlite")));
+        const QDate base = QDate::currentDate().addMonths(2);
+        Entry later = Entry::create(QStringLiteral("mais tarde"));
+        later.scheduledDate = base.addDays(18).toString(Qt::ISODate);
+        QVERIFY(repository.add(later));
+        Entry earlier = Entry::create(QStringLiteral("mais cedo"));
+        earlier.scheduledDate = base.addDays(3).toString(Qt::ISODate);
+        QVERIFY(repository.add(earlier));
+
+        const QVariantList entries = repository.futureEntries(QDate::currentDate());
+        QCOMPARE(entries.size(), 2);
+        QCOMPARE(entries.at(0).toMap().value(QStringLiteral("id")).toString(), earlier.id);
+        QCOMPARE(entries.at(1).toMap().value(QStringLiteral("id")).toString(), later.id);
+    }
+
     void monthlyEntriesAreChronological()
     {
         QTemporaryDir directory;
