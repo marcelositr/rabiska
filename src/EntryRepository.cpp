@@ -447,9 +447,54 @@ QVariantList EntryRepository::entriesForMonth(const QDate &monthDate, bool inclu
     return result;
 }
 
+QVariantList EntryRepository::migrationGhostsForMonth(const QDate &monthDate) const
+{
+    const QString month = monthDate.toString(QStringLiteral("yyyy-MM"));
+    const QList<Entry> entries = allEntries();
+    QHash<QString, Entry> entriesById;
+    for (const Entry &entry : entries)
+        entriesById.insert(entry.id, entry);
+
+    QSet<QString> emitted;
+    QVariantList result;
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("SELECT entry_id,before_json FROM entry_history WHERE action='migrated' ORDER BY occurred_at,id"));
+    if (!query.exec())
+        return result;
+
+    while (query.next()) {
+        const QString entryId = query.value(0).toString();
+        const QJsonObject before = QJsonDocument::fromJson(query.value(1).toString().toUtf8()).object();
+        const QString oldDate = before.value(QStringLiteral("scheduled_date")).toString();
+        const QString oldMonth = before.value(QStringLiteral("scheduled_month")).toString();
+        const QString oldLocation = !oldDate.isEmpty() ? oldDate
+            : !oldMonth.isEmpty() ? oldMonth
+            : before.value(QStringLiteral("created_local_date")).toString();
+        if (oldLocation.left(7) != month || !entriesById.contains(entryId))
+            continue;
+
+        const Entry current = entriesById.value(entryId);
+        if (current.status == EntryStatus::Discarded || current.activeDate() == oldLocation)
+            continue;
+
+        const QString key = entryId + QLatin1Char('|') + oldLocation;
+        if (emitted.contains(key))
+            continue;
+        emitted.insert(key);
+
+        QVariantMap ghost = entryVariant(current);
+        ghost.insert(QStringLiteral("is_ghost"), true);
+        ghost.insert(QStringLiteral("ghost_location"), oldLocation);
+        ghost.insert(QStringLiteral("active_date"), oldLocation);
+        result.append(ghost);
+    }
+    return result;
+}
+
+
 QVariantList EntryRepository::futureEntries(const QDate &currentDate) const
 {
-    QVariantList result;
+    QList<Entry> matches;
     const QString currentMonth = currentDate.toString(QStringLiteral("yyyy-MM"));
     for (const Entry &entry : allEntries()) {
         if (entry.status == EntryStatus::Discarded)
@@ -457,8 +502,18 @@ QVariantList EntryRepository::futureEntries(const QDate &currentDate) const
         const QString destinationMonth = !entry.scheduledDate.isEmpty()
             ? entry.scheduledDate.left(7) : entry.scheduledMonth;
         if (!destinationMonth.isEmpty() && destinationMonth > currentMonth)
-            result.append(entryVariant(entry));
+            matches.append(entry);
     }
+
+    std::stable_sort(matches.begin(), matches.end(), [](const Entry &left, const Entry &right) {
+        if (left.activeDate() != right.activeDate())
+            return left.activeDate() < right.activeDate();
+        return left.sortOrder < right.sortOrder;
+    });
+
+    QVariantList result;
+    for (const Entry &entry : matches)
+        result.append(entryVariant(entry));
     return result;
 }
 
@@ -492,7 +547,7 @@ QVariantList EntryRepository::entriesForCollection(const QString &collection) co
 QVariantList EntryRepository::indexItems() const
 {
     QMap<QString, int> months;
-    QMap<QString, int> collections;
+    QMap<QString, QPair<QString, int>> collections;
     for (const Entry &entry : allEntries()) {
         if (entry.status == EntryStatus::Discarded)
             continue;
@@ -503,8 +558,14 @@ QVariantList EntryRepository::indexItems() const
                 : entry.createdLocalDate.toString(QStringLiteral("yyyy-MM"));
         if (!month.isEmpty())
             months[month] += 1;
-        if (!entry.collection.isEmpty())
-            collections[entry.collection] += 1;
+        if (!entry.collection.isEmpty()) {
+            const QString key = entry.collection.toCaseFolded();
+            auto it = collections.find(key);
+            if (it == collections.end())
+                collections.insert(key, qMakePair(entry.collection, 1));
+            else
+                it.value().second += 1;
+        }
     }
 
     QVariantList result;
@@ -518,8 +579,8 @@ QVariantList EntryRepository::indexItems() const
     for (auto it = collections.cbegin(); it != collections.cend(); ++it) {
         result.append(QVariantMap{
             {QStringLiteral("type"), QStringLiteral("collection")},
-            {QStringLiteral("name"), it.key()},
-            {QStringLiteral("count"), it.value()}
+            {QStringLiteral("name"), it.value().first},
+            {QStringLiteral("count"), it.value().second}
         });
     }
     return result;
