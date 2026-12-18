@@ -50,10 +50,7 @@ QVariantList CaptureController::monthCalendar() const
     QHash<QString, int> counts;
     const QVariantList monthEntries = m_repository.entriesForMonth(m_month);
     for (const QVariant &value : monthEntries) {
-        const QVariantMap entry = value.toMap();
-        if (!entry.value(QStringLiteral("scheduled_month")).toString().isEmpty())
-            continue;
-        const QString date = entry.value(QStringLiteral("active_date")).toString();
+        const QString date = value.toMap().value(QStringLiteral("calendar_date")).toString();
         if (!date.isEmpty() && date.size() >= 10)
             ++counts[date.left(10)];
     }
