@@ -22,6 +22,7 @@ public:
     bool undo();
     QVariantList entriesForDate(const QDate &date) const;
     QList<Entry> allEntries() const;
+    int historyCount() const;
     bool exportMarkdown(const QString &path) const;
     bool importMarkdown(const QString &path);
 

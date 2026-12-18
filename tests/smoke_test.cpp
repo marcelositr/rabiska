@@ -3,6 +3,7 @@
 
 #include <QtTest>
 #include <QTemporaryDir>
+#include <QFile>
 
 class RabiskaTest final : public QObject
 {
@@ -26,11 +27,42 @@ private slots:
         QCOMPARE(parsed.entry.text, QStringLiteral("comprar cabo"));
     }
 
-    void parsesSchedule()
+    void parsesCompletedStatus()
+    {
+        const auto parsed = EntryParser::parse(QStringLiteral("X • * revisar antena"));
+        QCOMPARE(parsed.entry.kind, EntryKind::Task);
+        QCOMPARE(parsed.entry.status, EntryStatus::Done);
+        QVERIFY(parsed.entry.priority);
+        QCOMPARE(parsed.entry.text, QStringLiteral("revisar antena"));
+    }
+
+    void conflictingTypesRemainLiteral()
+    {
+        const auto parsed = EntryParser::parse(QStringLiteral("• comprar ○ cabo"));
+        QCOMPARE(parsed.entry.kind, EntryKind::Common);
+        QCOMPARE(parsed.entry.text, QStringLiteral("• comprar ○ cabo"));
+    }
+
+    void multipleDestinationsRemainLiteral()
+    {
+        const auto parsed = EntryParser::parse(QStringLiteral("revisar >2027-02 >2027-03"));
+        QVERIFY(parsed.entry.scheduledDate.isEmpty());
+        QVERIFY(parsed.entry.scheduledMonth.isEmpty());
+        QCOMPARE(parsed.entry.text, QStringLiteral("revisar >2027-02 >2027-03"));
+    }
+
+    void parsesExactSchedule()
     {
         const auto parsed = EntryParser::parse(QStringLiteral("• revisar antena >2027-02-15"));
         QCOMPARE(parsed.entry.scheduledDate, QStringLiteral("2027-02-15"));
         QVERIFY(parsed.entry.scheduledMonth.isEmpty());
+    }
+
+    void parsesMonthSchedule()
+    {
+        const auto parsed = EntryParser::parse(QStringLiteral("evento >2027-02"));
+        QCOMPARE(parsed.entry.scheduledMonth, QStringLiteral("2027-02"));
+        QVERIFY(parsed.entry.scheduledDate.isEmpty());
     }
 
     void invalidDestinationDoesNotLoseText()
@@ -43,19 +75,120 @@ private slots:
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("test.sqlite"));
+        const QString id = Entry::create(QStringLiteral("linha persistida")).id;
         {
-            EntryRepository repository(directory.filePath(QStringLiteral("test.sqlite")));
+            EntryRepository repository(path);
             QVERIFY2(repository.isOpen(), qPrintable(repository.errorString()));
             Entry entry = Entry::create(QStringLiteral("linha persistida"));
+            entry.id = id;
             QVERIFY2(repository.add(entry), qPrintable(repository.errorString()));
             QCOMPARE(repository.allEntries().size(), 1);
             QCOMPARE(repository.allEntries().first().text, QStringLiteral("linha persistida"));
         }
         {
-            EntryRepository repository(directory.filePath(QStringLiteral("test.sqlite")));
+            EntryRepository repository(path);
             QVERIFY2(repository.isOpen(), qPrintable(repository.errorString()));
             QCOMPARE(repository.allEntries().size(), 1);
             QCOMPARE(repository.allEntries().first().text, QStringLiteral("linha persistida"));
+        }
+    }
+
+    void undoRestoresSequentialEdits()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("undo.sqlite")));
+        QVERIFY(repository.isOpen());
+        Entry entry = Entry::create(QStringLiteral("original"));
+        QVERIFY(repository.add(entry));
+
+        Entry edited = repository.allEntries().first();
+        edited.text = QStringLiteral("editado");
+        QVERIFY(repository.update(edited));
+        edited = repository.allEntries().first();
+        edited.priority = true;
+        QVERIFY(repository.update(edited));
+
+        QVERIFY(repository.undo());
+        QCOMPARE(repository.allEntries().first().text, QStringLiteral("editado"));
+        QVERIFY(!repository.allEntries().first().priority);
+        QVERIFY(repository.undo());
+        QCOMPARE(repository.allEntries().first().text, QStringLiteral("original"));
+    }
+
+    void undoRestoresPreviousSchedule()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("schedule.sqlite")));
+        QVERIFY(repository.isOpen());
+        Entry entry = Entry::create(QStringLiteral("migrar registro"));
+        entry.kind = EntryKind::Task;
+        QVERIFY(repository.add(entry));
+        QVERIFY(repository.schedule(entry.id, QStringLiteral("2027-02-15"), QString()));
+        QCOMPARE(repository.allEntries().first().scheduledDate, QStringLiteral("2027-02-15"));
+        QVERIFY(repository.undo());
+        QVERIFY(repository.allEntries().first().scheduledDate.isEmpty());
+    }
+
+    void exportImportRoundTripIsIdempotent()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString sourcePath = directory.filePath(QStringLiteral("source.sqlite"));
+        const QString targetPath = directory.filePath(QStringLiteral("target.sqlite"));
+        const QString markdownPath = directory.filePath(QStringLiteral("backup.md"));
+        QString id;
+        {
+            EntryRepository source(sourcePath);
+            QVERIFY(source.isOpen());
+            Entry entry = Entry::create(QStringLiteral("• tarefa #radio >2027-02"));
+            entry.kind = EntryKind::Task;
+            entry.priority = true;
+            entry.collection = QStringLiteral("radio");
+            entry.scheduledMonth = QStringLiteral("2027-02");
+            id = entry.id;
+            QVERIFY(source.add(entry));
+            QVERIFY(source.schedule(id, QStringLiteral("2027-02-15"), QString()));
+            QVERIFY(source.exportMarkdown(markdownPath));
+        }
+        {
+            EntryRepository target(targetPath);
+            QVERIFY(target.isOpen());
+            QVERIFY2(target.importMarkdown(markdownPath), qPrintable(target.errorString()));
+            QCOMPARE(target.allEntries().size(), 1);
+            QCOMPARE(target.allEntries().first().id, id);
+            QCOMPARE(target.allEntries().first().scheduledDate, QStringLiteral("2027-02-15"));
+            const int importedHistoryCount = target.historyCount();
+            QVERIFY(importedHistoryCount >= 2);
+            QVERIFY2(target.importMarkdown(markdownPath), qPrintable(target.errorString()));
+            QCOMPARE(target.allEntries().size(), 1);
+            QCOMPARE(target.historyCount(), importedHistoryCount);
+        }
+    }
+
+    void importConflictDoesNotPartiallyWrite()
+    {
+        QTemporaryDir directory;
+        const QString sourcePath = directory.filePath(QStringLiteral("source.sqlite"));
+        const QString targetPath = directory.filePath(QStringLiteral("target.sqlite"));
+        const QString markdownPath = directory.filePath(QStringLiteral("backup.md"));
+        QString sharedId;
+        {
+            EntryRepository source(sourcePath);
+            Entry entry = Entry::create(QStringLiteral("versao original"));
+            sharedId = entry.id;
+            QVERIFY(source.add(entry));
+            QVERIFY(source.exportMarkdown(markdownPath));
+        }
+        {
+            EntryRepository target(targetPath);
+            Entry conflict = Entry::create(QStringLiteral("versao diferente"));
+            conflict.id = sharedId;
+            QVERIFY(target.add(conflict));
+            QCOMPARE(target.allEntries().size(), 1);
+            QVERIFY(!target.importMarkdown(markdownPath));
+            QCOMPARE(target.allEntries().size(), 1);
+            QCOMPARE(target.allEntries().first().text, QStringLiteral("versao diferente"));
         }
     }
 };

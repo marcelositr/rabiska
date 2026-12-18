@@ -71,12 +71,21 @@ bool validEntryObject(const QJsonObject &o)
     const QString scheduledMonth = o.value(QStringLiteral("scheduled_month")).toString();
     const int kind = o.value(QStringLiteral("kind")).toInt(-1);
     const int status = o.value(QStringLiteral("status")).toInt(-1);
+    const QJsonValue scheduledDateValue = o.value(QStringLiteral("scheduled_date"));
+    const QJsonValue scheduledMonthValue = o.value(QStringLiteral("scheduled_month"));
+    const QJsonValue collectionValue = o.value(QStringLiteral("collection"));
     if (!validUuid(id) || !o.value(QStringLiteral("text")).isString()
+        || !o.value(QStringLiteral("priority")).isBool()
+        || !o.value(QStringLiteral("inspiration")).isBool()
         || kind < 0 || kind > 3 || status < 0 || status > 2
         || !o.value(QStringLiteral("created_at")).isDouble()
         || !o.value(QStringLiteral("updated_at")).isDouble()
         || !o.value(QStringLiteral("sort_order")).isDouble()
+        || o.value(QStringLiteral("sort_order")).toDouble() < 1
         || !QDate::fromString(date, Qt::ISODate).isValid()
+        || !(scheduledDateValue.isNull() || scheduledDateValue.isString())
+        || !(scheduledMonthValue.isNull() || scheduledMonthValue.isString())
+        || !(collectionValue.isNull() || collectionValue.isString())
         || (!scheduledDate.isEmpty() && !QDate::fromString(scheduledDate, Qt::ISODate).isValid())
         || (!scheduledMonth.isEmpty() && (scheduledMonth.size() != 7
             || !QDate::fromString(scheduledMonth + QStringLiteral("-01"), Qt::ISODate).isValid()))
@@ -304,6 +313,14 @@ Entry EntryRepository::readEntry(const QSqlQuery &query) const
     return e;
 }
 
+int EntryRepository::historyCount() const
+{
+    QSqlQuery query(m_database);
+    if (!query.exec(QStringLiteral("SELECT COUNT(*) FROM entry_history")) || !query.next())
+        return -1;
+    return query.value(0).toInt();
+}
+
 QList<Entry> EntryRepository::allEntries() const
 {
     QList<Entry> result;
@@ -319,11 +336,15 @@ QVariantList EntryRepository::entriesForDate(const QDate &date) const
 {
     QVariantList result;
     const QString day = date.toString(Qt::ISODate);
+    const QString month = date.toString(QStringLiteral("yyyy-MM"));
     for (const Entry &e : allEntries()) {
         const bool activeToday = !e.scheduledDate.isEmpty()
             ? e.scheduledDate == day
             : e.scheduledMonth.isEmpty() && e.createdLocalDate.toString(Qt::ISODate) == day;
-        if (activeToday && e.status != EntryStatus::Discarded) {
+        const bool overdueTask = e.kind == EntryKind::Task && e.status == EntryStatus::Open
+            && ((!e.scheduledDate.isEmpty() && e.scheduledDate < day)
+                || (!e.scheduledMonth.isEmpty() && e.scheduledMonth < month));
+        if ((activeToday || overdueTask) && e.status != EntryStatus::Discarded) {
             result.append(QVariantMap{
                 {QStringLiteral("id"), e.id},
                 {QStringLiteral("text"), e.text},
@@ -333,7 +354,8 @@ QVariantList EntryRepository::entriesForDate(const QDate &date) const
                 {QStringLiteral("inspiration"), e.inspiration},
                 {QStringLiteral("collection"), e.collection},
                 {QStringLiteral("scheduled_date"), e.scheduledDate},
-                {QStringLiteral("scheduled_month"), e.scheduledMonth}
+                {QStringLiteral("scheduled_month"), e.scheduledMonth},
+                {QStringLiteral("overdue"), overdueTask}
             });
         }
     }
@@ -465,18 +487,23 @@ bool EntryRepository::importMarkdown(const QString &path)
         return false;
     }
 
-    QMap<QString, QJsonObject> uniqueEntries;
+    QMap<QString, QJsonObject> entryById;
+    QList<QJsonObject> uniqueEntries;
     for (const QJsonObject &object : importedEntries) {
         if (!validEntryObject(object)) {
             m_error = QStringLiteral("Entry inválido no arquivo: campos obrigatórios ou valores fora do formato.");
             return false;
         }
         const QString id = object.value(QStringLiteral("id")).toString();
-        if (uniqueEntries.contains(id) && uniqueEntries.value(id) != object) {
-            m_error = QStringLiteral("O arquivo contém IDs de Entry repetidos com conteúdo divergente.");
-            return false;
+        if (entryById.contains(id)) {
+            if (entryById.value(id) != object) {
+                m_error = QStringLiteral("O arquivo contém IDs de Entry repetidos com conteúdo divergente.");
+                return false;
+            }
+            continue;
         }
-        uniqueEntries.insert(id, object);
+        entryById.insert(id, object);
+        uniqueEntries.append(object);
     }
 
     QMap<QString, QJsonObject> uniqueHistory;
@@ -486,7 +513,11 @@ bool EntryRepository::importMarkdown(const QString &path)
         if (!validUuid(id) || !validUuid(entryId) || object.value(QStringLiteral("action")).toString().isEmpty()
             || !object.value(QStringLiteral("occurred_at")).isDouble()
             || !(object.value(QStringLiteral("before")).isNull() || object.value(QStringLiteral("before")).isObject())
-            || !(object.value(QStringLiteral("after")).isNull() || object.value(QStringLiteral("after")).isObject())) {
+            || !(object.value(QStringLiteral("after")).isNull() || object.value(QStringLiteral("after")).isObject())
+            || (object.value(QStringLiteral("before")).isObject()
+                && !validEntryObject(object.value(QStringLiteral("before")).toObject()))
+            || (object.value(QStringLiteral("after")).isObject()
+                && !validEntryObject(object.value(QStringLiteral("after")).toObject()))) {
             m_error = QStringLiteral("Evento de histórico inválido.");
             return false;
         }
