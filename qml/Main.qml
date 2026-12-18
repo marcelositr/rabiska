@@ -225,39 +225,48 @@ ApplicationWindow {
                 width: entryList.width
                 spacing: 6
 
+                ToolButton {
+                    visible: modelData.is_ghost === true
+                    Layout.fillWidth: true
+                    text: qsTr("↳ Migrado: ") + modelData.text + "  (" + modelData.ghost_location + ")"
+                    onClicked: captureController.openEntry(modelData.id)
+                }
+
                 Label {
-                    visible: captureController.view === "monthly"
+                    visible: captureController.view === "monthly" && modelData.is_ghost !== true
                     text: modelData.active_date
                     font.pixelSize: 11
                     opacity: 0.6
                 }
 
                 ToolButton {
+                    visible: modelData.is_ghost !== true
                     text: modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "•" : modelData.kind === 2 ? "○" : modelData.kind === 3 ? "–" : " "
                     enabled: modelData.status !== 2
                     onClicked: captureController.complete(modelData.id)
                 }
 
                 Label {
-                    visible: modelData.priority
+                    visible: modelData.is_ghost !== true && modelData.priority
                     text: "*"
                     font.bold: true
                 }
 
                 Label {
-                    visible: modelData.inspiration
+                    visible: modelData.is_ghost !== true && modelData.inspiration
                     text: "!"
                     font.bold: true
                 }
 
                 Label {
-                    visible: modelData.overdue
+                    visible: modelData.is_ghost !== true && modelData.overdue
                     text: qsTr("Vencida")
                     color: "tomato"
                     font.pixelSize: 11
                 }
 
                 TextField {
+                    visible: modelData.is_ghost !== true
                     Layout.fillWidth: true
                     text: modelData.text
                     background: Item {}
@@ -272,18 +281,19 @@ ApplicationWindow {
                 }
 
                 Label {
-                    visible: modelData.collection.length > 0
+                    visible: modelData.is_ghost !== true && modelData.collection.length > 0
                     text: "#" + modelData.collection
                     opacity: 0.65
                 }
 
                 Label {
-                    visible: modelData.scheduled_date.length > 0 || modelData.scheduled_month.length > 0
+                    visible: modelData.is_ghost !== true && (modelData.scheduled_date.length > 0 || modelData.scheduled_month.length > 0)
                     text: ">" + (modelData.scheduled_date || modelData.scheduled_month)
                     opacity: 0.65
                 }
 
                 ToolButton {
+                    visible: modelData.is_ghost !== true
                     text: ">"
                     enabled: modelData.status !== 2
                     onClicked: {
@@ -295,7 +305,7 @@ ApplicationWindow {
 
                 ToolButton {
                     text: "×"
-                    visible: modelData.status !== 2
+                    visible: modelData.is_ghost !== true && modelData.status !== 2
                     onClicked: captureController.discard(modelData.id)
                 }
             }
