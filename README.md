@@ -17,9 +17,9 @@ Por dentro, existe um único registro, o `Entry`. Daily, Monthly, Future e Index
 
 ## Estado
 
-A Fatia 1 está implementada no branch `work/phase-1`. Inclui captura imediata, persistência SQLite, classificação opcional, edição inline, conclusão, descarte consultável, desfazer, agendamento/migração sem duplicação e intercâmbio Markdown completo.
+A Fatia 1 está preservada no branch `work/phase-1`. A Fatia 2 está em desenvolvimento isolado no branch `work/phase-2`, partindo do mesmo commit validado da Fatia 1.
 
-O GitHub Actions está verde: build Qt 6, 23 casos de teste automatizados e smoke test de inicialização QML. A próxima etapa é a validação de uso local. Monthly, Future, Index e busca pertencem à Fatia 2 e ainda não estão implementados.
+A Fatia 2 acrescenta Monthly, Future, Index e busca textual simples como consultas sobre os mesmos registros SQLite. Coleções são descobertas automaticamente e podem ser abertas pelo Index ou encontradas pela busca. Não há cópias de registros nem uma camada de cadastro de coleções.
 
 A especificação consolidada está em [`docs/specification.md`](docs/specification.md). As decisões estão em [`docs/decisions.md`](docs/decisions.md).
 
