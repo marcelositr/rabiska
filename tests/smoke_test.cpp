@@ -19,6 +19,60 @@ private slots:
         QCOMPARE(parsed.entry.status, EntryStatus::Open);
     }
 
+
+    void parsesEventAndInspiredNote()
+    {
+        const auto event = EntryParser::parse(QStringLiteral("○ consulta às 14h"));
+        QCOMPARE(event.entry.kind, EntryKind::Event);
+        QCOMPARE(event.entry.text, QStringLiteral("consulta às 14h"));
+
+        const auto note = EntryParser::parse(QStringLiteral("– ! ideia para o projeto"));
+        QCOMPARE(note.entry.kind, EntryKind::Note);
+        QVERIFY(note.entry.inspiration);
+        QCOMPARE(note.entry.text, QStringLiteral("ideia para o projeto"));
+    }
+
+    void preservesInternalWhitespace()
+    {
+        const auto parsed = EntryParser::parse(QStringLiteral("texto   com   espaços"));
+        QCOMPARE(parsed.entry.text, QStringLiteral("texto   com   espaços"));
+    }
+
+    void completedEntriesRemainVisible()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("completed.sqlite")));
+        Entry entry = Entry::create(QStringLiteral("tarefa concluída"));
+        entry.kind = EntryKind::Task;
+        QVERIFY(repository.add(entry));
+        QVERIFY(repository.setStatus(entry.id, EntryStatus::Done));
+        const QVariantList today = repository.entriesForDate(QDate::currentDate());
+        QCOMPARE(today.size(), 1);
+        QCOMPARE(today.first().toMap().value(QStringLiteral("status")).toInt(), static_cast<int>(EntryStatus::Done));
+    }
+
+    void discardedEntriesCanBeUndone()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("discard.sqlite")));
+        Entry entry = Entry::create(QStringLiteral("descartar e restaurar"));
+        QVERIFY(repository.add(entry));
+        QVERIFY(repository.setStatus(entry.id, EntryStatus::Discarded));
+        QVERIFY(repository.entriesForDate(QDate::currentDate()).isEmpty());
+        QVERIFY(repository.undo());
+        QCOMPARE(repository.entriesForDate(QDate::currentDate()).size(), 1);
+        QCOMPARE(repository.allEntries().first().status, EntryStatus::Open);
+    }
+
+    void storesTwentyIndependentLines()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("twenty.sqlite")));
+        for (int i = 0; i < 20; ++i)
+            QVERIFY(repository.add(Entry::create(QStringLiteral("linha %1").arg(i + 1))));
+        QCOMPARE(repository.allEntries().size(), 20);
+    }
+
     void parsesTaskAndCollection()
     {
         const auto parsed = EntryParser::parse(QStringLiteral("• * comprar cabo #radio"));

@@ -336,7 +336,8 @@ QList<Entry> EntryRepository::allEntries() const
 
 QVariantList EntryRepository::entriesForDate(const QDate &date) const
 {
-    QVariantList result;
+    QVariantList todayEntries;
+    QVariantList overdueEntries;
     const QString day = date.toString(Qt::ISODate);
     const QString month = date.toString(QStringLiteral("yyyy-MM"));
     for (const Entry &e : allEntries()) {
@@ -347,7 +348,7 @@ QVariantList EntryRepository::entriesForDate(const QDate &date) const
             && ((!e.scheduledDate.isEmpty() && e.scheduledDate < day)
                 || (!e.scheduledMonth.isEmpty() && e.scheduledMonth < month));
         if ((activeToday || overdueTask) && e.status != EntryStatus::Discarded) {
-            result.append(QVariantMap{
+            const QVariantMap item{
                 {QStringLiteral("id"), e.id},
                 {QStringLiteral("text"), e.text},
                 {QStringLiteral("kind"), static_cast<int>(e.kind)},
@@ -358,10 +359,15 @@ QVariantList EntryRepository::entriesForDate(const QDate &date) const
                 {QStringLiteral("scheduled_date"), e.scheduledDate},
                 {QStringLiteral("scheduled_month"), e.scheduledMonth},
                 {QStringLiteral("overdue"), overdueTask}
-            });
+            };
+            if (overdueTask)
+                overdueEntries.append(item);
+            else
+                todayEntries.append(item);
         }
     }
-    return result;
+    todayEntries.append(overdueEntries);
+    return todayEntries;
 }
 
 bool EntryRepository::undo()
