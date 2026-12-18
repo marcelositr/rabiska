@@ -34,6 +34,7 @@ private:
     Entry readEntry(const QSqlQuery &query) const;
 
     QSqlDatabase m_database;
+    bool m_initialized = false;
     QString m_connectionName;
     QString m_error;
     QString m_lastHistoryId;

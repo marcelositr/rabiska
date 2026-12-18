@@ -126,7 +126,7 @@ EntryRepository::EntryRepository(const QString &databasePath)
         m_error = m_database.lastError().text();
         return;
     }
-    initialize();
+    m_initialized = initialize();
 }
 
 EntryRepository::~EntryRepository()
@@ -137,7 +137,7 @@ EntryRepository::~EntryRepository()
     QSqlDatabase::removeDatabase(name);
 }
 
-bool EntryRepository::isOpen() const { return m_database.isOpen(); }
+bool EntryRepository::isOpen() const { return m_database.isOpen() && m_initialized; }
 QString EntryRepository::errorString() const { return m_error; }
 
 bool EntryRepository::initialize()
