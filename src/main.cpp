@@ -5,7 +5,6 @@
 #include <QQmlContext>
 #include <QTimer>
 #include <QUrl>
-#include <QtGlobal>
 
 int main(int argc, char *argv[])
 {
@@ -23,11 +22,7 @@ int main(int argc, char *argv[])
         [] { QCoreApplication::exit(1); },
         Qt::QueuedConnection);
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-    engine.loadFromModule("Rabiska", "Main");
-#else
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Rabiska/Main.qml")));
-#endif
+    engine.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
 
     if (qEnvironmentVariableIsSet("RABISKA_CI_SMOKE"))
         QTimer::singleShot(300, &app, &QCoreApplication::quit);
