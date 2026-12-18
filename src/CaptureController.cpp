@@ -4,6 +4,7 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QUrl>
+#include <QHash>
 
 CaptureController::CaptureController(QObject *parent)
     : QObject(parent)
@@ -40,6 +41,39 @@ QVariantList CaptureController::indexItems() const
 QString CaptureController::error() const { return m_error; }
 QString CaptureController::view() const { return m_view; }
 QString CaptureController::monthLabel() const { return m_month.toString(QStringLiteral("MMMM yyyy")); }
+
+QVariantList CaptureController::monthCalendar() const
+{
+    QHash<QString, int> counts;
+    const QVariantList monthEntries = m_repository.entriesForMonth(m_month);
+    for (const QVariant &value : monthEntries) {
+        const QString date = value.toMap().value(QStringLiteral("active_date")).toString();
+        if (!date.isEmpty())
+            ++counts[date.left(10)];
+    }
+
+    QVariantList cells;
+    const QDate first(m_month.year(), m_month.month(), 1);
+    const int offset = first.dayOfWeek() - 1;
+    const int daysInMonth = m_month.daysInMonth();
+    for (int cell = 0; cell < 42; ++cell) {
+        const int day = cell - offset + 1;
+        if (day < 1 || day > daysInMonth) {
+            cells.append(QVariantMap{{QStringLiteral("day"), QString()},
+                                     {QStringLiteral("count"), 0}});
+            continue;
+        }
+        const QDate date(m_month.year(), m_month.month(), day);
+        const QString isoDate = date.toString(Qt::ISODate);
+        cells.append(QVariantMap{
+            {QStringLiteral("day"), QString::number(day)},
+            {QStringLiteral("date"), isoDate},
+            {QStringLiteral("count"), counts.value(isoDate)},
+            {QStringLiteral("today"), date == QDate::currentDate()}
+        });
+    }
+    return cells;
+}
 QString CaptureController::searchTerm() const { return m_searchTerm; }
 bool CaptureController::showingDiscarded() const { return m_showDiscarded; }
 
