@@ -66,7 +66,7 @@ ApplicationWindow {
         RowLayout {
             Layout.fillWidth: true
             Label {
-                text: qsTr("Hoje")
+                text: captureController.showingDiscarded ? qsTr("Hoje + descartados") : qsTr("Hoje")
                 font.pixelSize: 20
                 font.bold: true
             }
@@ -139,6 +139,7 @@ ApplicationWindow {
                     text: modelData.text
                     background: Item {}
                     selectByMouse: true
+                    readOnly: modelData.status === 2
                     onEditingFinished: {
                         if (text !== modelData.text)
                             captureController.edit(modelData.id, text)
