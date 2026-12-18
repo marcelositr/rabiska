@@ -24,6 +24,7 @@ public:
     QVariantList entriesForMonth(const QDate &month, bool includeDiscarded = false) const;
     QVariantList futureEntries(const QDate &currentDate) const;
     QVariantList searchEntries(const QString &term) const;
+    QVariantList entriesForCollection(const QString &collection) const;
     QVariantList indexItems() const;
     QList<Entry> allEntries() const;
     int historyCount() const;
