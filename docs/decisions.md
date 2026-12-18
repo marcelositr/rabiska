@@ -36,3 +36,11 @@ Decisões fechadas antes da implementação da Fatia 1.
 - Nada de looping de especificação.
 - Dúvida menor durante a implementação se resolve pela opção mais simples que preserve captura sem classificação, um registro só e visões como consultas.
 - Decisões tomadas durante a implementação devem ser registradas neste arquivo.
+
+## Decisões de implementação
+
+- A pilha de desfazer guarda os IDs dos eventos de histórico da sessão. O histórico permanece no SQLite; a pilha de ações não é restaurada após reiniciar.
+- Os blocos cercados como `yaml` no Markdown usam objetos JSON, que são um subconjunto válido de YAML 1.2. Isso mantém o formato legível e permite validar/importar sem adicionar uma dependência YAML.
+- A importação remapeia `sort_order` quando necessário e aplica o mesmo remapeamento aos snapshots do histórico. Reimportar o mesmo arquivo continua idempotente.
+- A interface QML é incorporada como recurso Qt explícito para manter o carregamento consistente nas versões Qt 6 usadas no Linux.
+- O CI baixa o arquivo-fonte do branch em vez de usar `actions/checkout`: o repositório usa IDs de objetos Git SHA-256 e o checkout padrão do runner tentou buscá-los com um cliente SHA-1 incompatível.

@@ -17,9 +17,38 @@ Por dentro, existe um único registro, o `Entry`. Daily, Monthly, Future e Index
 
 ## Estado
 
-Projeto em início de implementação da Fatia 1: captura imediata, persistência local em SQLite, concluir/descartar/editar/desfazer, agendar/migrar sem duplicar e exportar/reimportar Markdown.
+A Fatia 1 está em implementação no branch `work/phase-1`. Ela cobre captura imediata, persistência SQLite, classificação opcional, edição inline, conclusão, descarte, desfazer, agendamento/migração e intercâmbio Markdown.
 
-A especificação consolidada está em [`docs/specification.md`](docs/specification.md). As decisões já fechadas estão em [`docs/decisions.md`](docs/decisions.md).
+A especificação consolidada está em [`docs/specification.md`](docs/specification.md). As decisões estão em [`docs/decisions.md`](docs/decisions.md).
+
+## Sintaxe de captura
+
+Os marcadores são opcionais. Texto sem marcador continua sendo uma linha válida.
+
+| Marcador | Significado |
+| --- | --- |
+| `•` | Tarefa |
+| `○` | Evento |
+| `–` | Nota |
+| `X` | Concluído |
+| `*` | Prioridade |
+| `!` | Inspiração |
+| `#nome` | Coleção |
+| `>2027-02` | Agendar para um mês |
+| `>2027-02-15` | Agendar para um dia |
+
+Exemplos:
+
+```text
+anotar consumo de energia
+• comprar cabo
+X * revisar antena
+– ! ideia para o projeto
+○ consulta às 14h
+• * comprar conector #radio >2027-02-15
+```
+
+Aperte Enter para persistir a linha e preparar a próxima captura.
 
 ## Stack
 
@@ -33,12 +62,18 @@ Linux primeiro; Android depois.
 
 ## Build
 
-Requer CMake, um compilador C++20 e Qt 6 com os módulos Quick e Sql.
+Requer CMake, Ninja, um compilador C++20 e Qt 6 com Quick, Sql e os módulos QML usados pela interface.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./build/rabiska
+```
+
+Testes:
+
+```sh
+ctest --test-dir build --output-on-failure
 ```
 
 ## Licença
