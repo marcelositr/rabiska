@@ -375,6 +375,22 @@ private slots:
         QCOMPARE(futureMonth.first().toMap().value(QStringLiteral("id")).toString(), moved.id);
     }
 
+    void monthOnlyScheduleHasNoCalendarDay()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("month-only-calendar.sqlite")));
+        Entry entry = Entry::create(QStringLiteral("sem dia definido"));
+        entry.scheduledMonth = QDate::currentDate().toString(QStringLiteral("yyyy-MM"));
+        QVERIFY(repository.add(entry));
+
+        const QVariantList entries = repository.entriesForMonth(QDate::currentDate());
+        QCOMPARE(entries.size(), 1);
+        const QVariantMap item = entries.first().toMap();
+        QVERIFY(item.value(QStringLiteral("calendar_date")).toString().isEmpty());
+        QCOMPARE(item.value(QStringLiteral("active_date")).toString(),
+                 QDate::currentDate().toString(QStringLiteral("yyyy-MM")) + QStringLiteral("-01"));
+    }
+
     void futureViewOnlyIncludesLaterMonths()
     {
         QTemporaryDir directory;
