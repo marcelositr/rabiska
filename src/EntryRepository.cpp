@@ -402,8 +402,10 @@ QVariantList EntryRepository::entriesForDate(const QDate &date, bool includeDisc
 bool EntryRepository::undo()
 {
     m_error.clear();
-    if (m_undoStack.isEmpty())
+    if (m_undoStack.isEmpty()) {
+        m_error = QStringLiteral("Nada para desfazer nesta sessão.");
         return false;
+    }
     const QString historyId = m_undoStack.takeLast();
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("SELECT entry_id,before_json FROM entry_history WHERE id=?"));

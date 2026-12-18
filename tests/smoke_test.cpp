@@ -184,6 +184,14 @@ private slots:
         QVERIFY(today.first().toMap().value(QStringLiteral("overdue")).toBool());
     }
 
+    void undoWithoutSessionActionReportsClearly()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("empty-undo.sqlite")));
+        QVERIFY(!repository.undo());
+        QCOMPARE(repository.errorString(), QStringLiteral("Nada para desfazer nesta sessão."));
+    }
+
     void undoRestoresSequentialEdits()
     {
         QTemporaryDir directory;
