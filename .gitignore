@@ -1,0 +1,15 @@
+build/
+cmake-build-*/
+CMakeUserPresets.json
+.cache/
+*.user
+*.autosave
+.qtcreator/
+.vscode/
+.idea/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+.DS_Store
