@@ -4,6 +4,7 @@
 #include <QtTest>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QSet>
 
 class RabiskaTest final : public QObject
 {
