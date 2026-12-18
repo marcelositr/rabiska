@@ -445,7 +445,8 @@ bool EntryRepository::exportMarkdown(const QString &path) const
         output += QStringLiteral("<!-- history -->\n```yaml\n%1\n```\n\n").arg(compactJson(history));
     }
 
-    if (file.write(output.toUtf8()) < 0) {
+    const QByteArray bytes = output.toUtf8();
+    if (file.write(bytes) != bytes.size()) {
         const_cast<EntryRepository *>(this)->m_error = file.errorString();
         return false;
     }
@@ -467,8 +468,9 @@ bool EntryRepository::importMarkdown(const QString &path)
         return false;
     }
     const QString metadata = front.captured(1);
-    if (!metadata.contains(QStringLiteral("format_id: entry-stream"))
-        || !metadata.contains(QStringLiteral("format_version: 1"))) {
+    const QRegularExpression idVersion(QStringLiteral("^format_id: entry-stream$"), QRegularExpression::MultilineOption);
+    const QRegularExpression version(QStringLiteral("^format_version: 1$"), QRegularExpression::MultilineOption);
+    if (!idVersion.match(metadata).hasMatch() || !version.match(metadata).hasMatch()) {
         m_error = QStringLiteral("Formato incompatível ou versão não suportada.");
         return false;
     }
@@ -554,13 +556,23 @@ bool EntryRepository::importMarkdown(const QString &path)
         maxOrder = qMax(maxOrder, e.sortOrder);
     }
 
+    QMap<QString, qint64> sortOrderRemap;
     for (const QJsonObject &sourceObject : uniqueEntries) {
         const QString id = sourceObject.value(QStringLiteral("id")).toString();
         if (existingEntries.contains(id)) {
-            if (existingEntries.value(id) != sourceObject) {
+            QJsonObject existingObject = existingEntries.value(id);
+            QJsonObject sourceComparable = sourceObject;
+            QJsonObject existingComparable = existingObject;
+            const qint64 sourceOrder = sourceComparable.value(QStringLiteral("sort_order")).toVariant().toLongLong();
+            const qint64 existingOrder = existingComparable.value(QStringLiteral("sort_order")).toVariant().toLongLong();
+            sourceComparable.remove(QStringLiteral("sort_order"));
+            existingComparable.remove(QStringLiteral("sort_order"));
+            if (existingComparable != sourceComparable) {
                 m_error = QStringLiteral("Conflito: o ID %1 já existe com conteúdo diferente.").arg(id);
                 return fail();
             }
+            if (sourceOrder != existingOrder)
+                sortOrderRemap.insert(id, existingOrder);
             continue;
         }
 
@@ -570,6 +582,7 @@ bool EntryRepository::importMarkdown(const QString &path)
             do { ++maxOrder; } while (usedOrders.contains(maxOrder));
             e.sortOrder = maxOrder;
             object.insert(QStringLiteral("sort_order"), static_cast<double>(maxOrder));
+            sortOrderRemap.insert(id, e.sortOrder);
         } else {
             maxOrder = qMax(maxOrder, e.sortOrder);
         }
@@ -611,10 +624,25 @@ bool EntryRepository::importMarkdown(const QString &path)
             m_error = existingHistory.lastError().text();
             return fail();
         }
-        const QString before = object.value(QStringLiteral("before")).isNull()
-            ? QString() : compactJson(object.value(QStringLiteral("before")).toObject());
-        const QString after = object.value(QStringLiteral("after")).isNull()
-            ? QString() : compactJson(object.value(QStringLiteral("after")).toObject());
+        QJsonValue beforeValue = object.value(QStringLiteral("before"));
+        QJsonValue afterValue = object.value(QStringLiteral("after"));
+        if (sortOrderRemap.contains(entryId)) {
+            const double remappedOrder = static_cast<double>(sortOrderRemap.value(entryId));
+            if (beforeValue.isObject()) {
+                QJsonObject snapshot = beforeValue.toObject();
+                if (snapshot.value(QStringLiteral("id")).toString() == entryId)
+                    snapshot.insert(QStringLiteral("sort_order"), remappedOrder);
+                beforeValue = snapshot;
+            }
+            if (afterValue.isObject()) {
+                QJsonObject snapshot = afterValue.toObject();
+                if (snapshot.value(QStringLiteral("id")).toString() == entryId)
+                    snapshot.insert(QStringLiteral("sort_order"), remappedOrder);
+                afterValue = snapshot;
+            }
+        }
+        const QString before = beforeValue.isNull() ? QString() : compactJson(beforeValue.toObject());
+        const QString after = afterValue.isNull() ? QString() : compactJson(afterValue.toObject());
         if (existingHistory.next()) {
             const bool same = existingHistory.value(0).toString() == entryId
                 && existingHistory.value(1).toString() == object.value(QStringLiteral("action")).toString()

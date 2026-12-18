@@ -188,6 +188,39 @@ private slots:
         }
     }
 
+
+    void importSortOrderCollisionsRemainIdempotent()
+    {
+        QTemporaryDir directory;
+        const QString sourcePath = directory.filePath(QStringLiteral("source-order.sqlite"));
+        const QString targetPath = directory.filePath(QStringLiteral("target-order.sqlite"));
+        const QString markdownPath = directory.filePath(QStringLiteral("order.md"));
+        {
+            EntryRepository source(sourcePath);
+            Entry first = Entry::create(QStringLiteral("primeira"));
+            Entry second = Entry::create(QStringLiteral("segunda"));
+            QVERIFY(source.add(first));
+            QVERIFY(source.add(second));
+            QVERIFY(source.exportMarkdown(markdownPath));
+        }
+        {
+            EntryRepository target(targetPath);
+            Entry existing = Entry::create(QStringLiteral("já existente"));
+            QVERIFY(target.add(existing));
+            QVERIFY(target.importMarkdown(markdownPath));
+            QCOMPARE(target.allEntries().size(), 3);
+            const auto imported = target.allEntries();
+            QSet<qint64> orders;
+            for (const Entry &entry : imported)
+                orders.insert(entry.sortOrder);
+            QCOMPARE(orders.size(), 3);
+            const int historyCount = target.historyCount();
+            QVERIFY(target.importMarkdown(markdownPath));
+            QCOMPARE(target.allEntries().size(), 3);
+            QCOMPARE(target.historyCount(), historyCount);
+        }
+    }
+
     void importConflictDoesNotPartiallyWrite()
     {
         QTemporaryDir directory;

@@ -74,7 +74,8 @@ bool CaptureController::complete(const QString &id)
         if (entry.id == id) {
             const EntryStatus status = entry.status == EntryStatus::Done ? EntryStatus::Open : EntryStatus::Done;
             const bool ok = m_repository.setStatus(id, status);
-            if (ok) emit entriesChanged();
+            if (ok) { setError(QString()); emit entriesChanged(); }
+            else setError(m_repository.errorString().isEmpty() ? QStringLiteral("Não foi possível concluir o registro.") : m_repository.errorString());
             return ok;
         }
     }
@@ -85,6 +86,7 @@ bool CaptureController::discard(const QString &id)
 {
     const bool ok = m_repository.setStatus(id, EntryStatus::Discarded);
     if (ok) { setError(QString()); emit entriesChanged(); }
+    else setError(m_repository.errorString().isEmpty() ? QStringLiteral("Não foi possível descartar o registro.") : m_repository.errorString());
     return ok;
 }
 
@@ -108,7 +110,8 @@ bool CaptureController::undo()
 bool CaptureController::exportMarkdown(const QString &url)
 {
     const bool ok = m_repository.exportMarkdown(localPath(url));
-    if (!ok) { m_error = m_repository.errorString(); emit errorChanged(); }
+    if (ok) setError(QString());
+    else setError(m_repository.errorString().isEmpty() ? QStringLiteral("Não foi possível exportar os registros.") : m_repository.errorString());
     return ok;
 }
 
