@@ -43,4 +43,6 @@ Decisões fechadas antes da implementação da Fatia 1.
 - Os blocos cercados como `yaml` no Markdown usam objetos JSON, que são um subconjunto válido de YAML 1.2. Isso mantém o formato legível e permite validar/importar sem adicionar uma dependência YAML.
 - A importação remapeia `sort_order` quando necessário e aplica o mesmo remapeamento aos snapshots do histórico. Reimportar o mesmo arquivo continua idempotente.
 - A interface QML é incorporada como recurso Qt explícito para manter o carregamento consistente nas versões Qt 6 usadas no Linux.
-- O CI baixa o arquivo-fonte do branch em vez de usar `actions/checkout`: o repositório usa IDs de objetos Git SHA-256 e o checkout padrão do runner tentou buscá-los com um cliente SHA-1 incompatível.
+- O repositório usa objetos Git SHA-256. A CI usa `actions/checkout@v7`, com checkout Git nativo, sem conversão de hash ou download TAR.
+- Monthly, Future, Index e busca são consultas diretas ao conjunto único de Entries. A busca simples usa `QString::contains` sem FTS5; a coleção é filtrada por igualdade sem distinção de maiúsculas/minúsculas.
+- O Index é derivado dos registros ativos e agrupa meses e coleções com contagem. Não existe tabela nem manutenção manual de índices.
