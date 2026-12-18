@@ -218,6 +218,7 @@ bool EntryRepository::add(const Entry &entry)
     }
     if (!m_database.commit()) {
         m_error = m_database.lastError().text();
+        m_database.rollback();
         return false;
     }
     return true;
@@ -722,6 +723,7 @@ bool EntryRepository::importMarkdown(const QString &path)
 
     if (!m_database.commit()) {
         m_error = m_database.lastError().text();
+        m_database.rollback();
         return false;
     }
     return true;
