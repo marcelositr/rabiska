@@ -183,7 +183,9 @@ bool EntryRepository::recordHistory(const QString &entryId, const QString &actio
 
 bool EntryRepository::add(const Entry &entry)
 {
+    m_error.clear();
     if (!m_database.transaction()) {
+        m_error = m_database.lastError().text();
         m_error = m_database.lastError().text();
         return false;
     }
@@ -224,14 +226,17 @@ bool EntryRepository::add(const Entry &entry)
 
 bool EntryRepository::update(const Entry &entry, const QString &action)
 {
+    m_error.clear();
     const auto existing = allEntries();
     const auto it = std::find_if(existing.cbegin(), existing.cend(), [&](const Entry &e) { return e.id == entry.id; });
     if (it == existing.cend())
         return false;
     Entry updated = entry;
     updated.updatedAt = QDateTime::currentMSecsSinceEpoch();
-    if (!m_database.transaction())
+    if (!m_database.transaction()) {
+        m_error = m_database.lastError().text();
         return false;
+    }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("UPDATE entries SET text=?,kind=?,status=?,priority=?,inspiration=?,updated_at=?,scheduled_date=?,scheduled_month=?,collection=? WHERE id=?"));
     query.addBindValue(updated.text);
@@ -259,6 +264,7 @@ bool EntryRepository::update(const Entry &entry, const QString &action)
 
 bool EntryRepository::setStatus(const QString &id, EntryStatus status)
 {
+    m_error.clear();
     for (const Entry &entry : allEntries()) {
         if (entry.id == id) {
             Entry changed = entry;
@@ -272,6 +278,7 @@ bool EntryRepository::setStatus(const QString &id, EntryStatus status)
 
 bool EntryRepository::schedule(const QString &id, const QString &date, const QString &month)
 {
+    m_error.clear();
     if (!date.isEmpty() && (date.size() != 10 || !QDate::fromString(date, Qt::ISODate).isValid())) {
         m_error = QStringLiteral("Data inválida. Use YYYY-MM-DD.");
         return false;
@@ -393,6 +400,7 @@ QVariantList EntryRepository::entriesForDate(const QDate &date, bool includeDisc
 
 bool EntryRepository::undo()
 {
+    m_error.clear();
     if (m_undoStack.isEmpty())
         return false;
     const QString historyId = m_undoStack.takeLast();
@@ -415,8 +423,10 @@ bool EntryRepository::undo()
     if (current.id.isEmpty())
         return false;
 
-    if (!m_database.transaction())
+    if (!m_database.transaction()) {
+        m_error = m_database.lastError().text();
         return false;
+    }
     QSqlQuery updateQuery(m_database);
     updateQuery.prepare(QStringLiteral("UPDATE entries SET text=?,kind=?,status=?,priority=?,inspiration=?,updated_at=?,scheduled_date=?,scheduled_month=?,collection=? WHERE id=?"));
     updateQuery.addBindValue(restored.text);
@@ -439,6 +449,7 @@ bool EntryRepository::undo()
 
 bool EntryRepository::exportMarkdown(const QString &path) const
 {
+    const_cast<EntryRepository *>(this)->m_error.clear();
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         const_cast<EntryRepository *>(this)->m_error = file.errorString();
@@ -482,6 +493,7 @@ bool EntryRepository::exportMarkdown(const QString &path) const
 
 bool EntryRepository::importMarkdown(const QString &path)
 {
+    m_error.clear();
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
         m_error = file.errorString();
@@ -497,7 +509,9 @@ bool EntryRepository::importMarkdown(const QString &path)
     const QString metadata = front.captured(1);
     const QRegularExpression idVersion(QStringLiteral("^format_id: entry-stream$"), QRegularExpression::MultilineOption);
     const QRegularExpression version(QStringLiteral("^format_version: 1$"), QRegularExpression::MultilineOption);
-    if (!idVersion.match(metadata).hasMatch() || !version.match(metadata).hasMatch()) {
+    const QRegularExpression exportedAt(QStringLiteral("^exported_at: [0-9]+$"), QRegularExpression::MultilineOption);
+    if (!idVersion.match(metadata).hasMatch() || !version.match(metadata).hasMatch()
+        || !exportedAt.match(metadata).hasMatch()) {
         m_error = QStringLiteral("Formato incompatível ou versão não suportada.");
         return false;
     }
@@ -541,14 +555,18 @@ bool EntryRepository::importMarkdown(const QString &path)
     for (const QJsonObject &object : importedHistory) {
         const QString id = object.value(QStringLiteral("id")).toString();
         const QString entryId = object.value(QStringLiteral("entry_id")).toString();
+        const QJsonValue beforeValue = object.value(QStringLiteral("before"));
+        const QJsonValue afterValue = object.value(QStringLiteral("after"));
         if (!validUuid(id) || !validUuid(entryId) || object.value(QStringLiteral("action")).toString().isEmpty()
             || !object.value(QStringLiteral("occurred_at")).isDouble()
-            || !(object.value(QStringLiteral("before")).isNull() || object.value(QStringLiteral("before")).isObject())
-            || !(object.value(QStringLiteral("after")).isNull() || object.value(QStringLiteral("after")).isObject())
-            || (object.value(QStringLiteral("before")).isObject()
-                && !validEntryObject(object.value(QStringLiteral("before")).toObject()))
-            || (object.value(QStringLiteral("after")).isObject()
-                && !validEntryObject(object.value(QStringLiteral("after")).toObject()))) {
+            || object.value(QStringLiteral("occurred_at")).toDouble() < 0
+            || (beforeValue.isNull() && afterValue.isNull())
+            || !(beforeValue.isNull() || beforeValue.isObject())
+            || !(afterValue.isNull() || afterValue.isObject())
+            || (beforeValue.isObject() && (!validEntryObject(beforeValue.toObject())
+                || beforeValue.toObject().value(QStringLiteral("id")).toString() != entryId))
+            || (afterValue.isObject() && (!validEntryObject(afterValue.toObject())
+                || afterValue.toObject().value(QStringLiteral("id")).toString() != entryId))) {
             m_error = QStringLiteral("Evento de histórico inválido.");
             return false;
         }

@@ -289,6 +289,36 @@ private slots:
         }
     }
 
+
+    void importRejectsUnknownFormatVersionWithoutChanges()
+    {
+        QTemporaryDir directory;
+        const QString sourcePath = directory.filePath(QStringLiteral("version-source.sqlite"));
+        const QString targetPath = directory.filePath(QStringLiteral("version-target.sqlite"));
+        const QString markdownPath = directory.filePath(QStringLiteral("version.md"));
+        {
+            EntryRepository source(sourcePath);
+            QVERIFY(source.add(Entry::create(QStringLiteral("backup"))));
+            QVERIFY(source.exportMarkdown(markdownPath));
+        }
+        QFile file(markdownPath);
+        QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+        QString contents = QString::fromUtf8(file.readAll());
+        file.close();
+        contents.replace(QStringLiteral("format_version: 1"), QStringLiteral("format_version: 2"));
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
+        QCOMPARE(file.write(contents.toUtf8()), contents.toUtf8().size());
+        file.close();
+
+        EntryRepository target(targetPath);
+        QVERIFY(target.add(Entry::create(QStringLiteral("preservar"))));
+        const int beforeCount = target.historyCount();
+        QVERIFY(!target.importMarkdown(markdownPath));
+        QCOMPARE(target.allEntries().size(), 1);
+        QCOMPARE(target.allEntries().first().text, QStringLiteral("preservar"));
+        QCOMPARE(target.historyCount(), beforeCount);
+    }
+
     void importConflictDoesNotPartiallyWrite()
     {
         QTemporaryDir directory;
