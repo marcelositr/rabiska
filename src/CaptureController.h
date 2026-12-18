@@ -11,6 +11,7 @@ class CaptureController final : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString view READ view NOTIFY entriesChanged)
     Q_PROPERTY(QString monthLabel READ monthLabel NOTIFY entriesChanged)
+    Q_PROPERTY(QVariantList monthCalendar READ monthCalendar NOTIFY entriesChanged)
     Q_PROPERTY(QString searchTerm READ searchTerm NOTIFY entriesChanged)
     Q_PROPERTY(bool showingDiscarded READ showingDiscarded NOTIFY entriesChanged)
 public:
@@ -20,6 +21,7 @@ public:
     QString error() const;
     QString view() const;
     QString monthLabel() const;
+    QVariantList monthCalendar() const;
     QString searchTerm() const;
     bool showingDiscarded() const;
 
