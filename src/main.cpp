@@ -26,7 +26,7 @@ int main(int argc, char *argv[])
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     engine.loadFromModule("Rabiska", "Main");
 #else
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Rabiska/qml/Main.qml")));
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Rabiska/Main.qml")));
 #endif
 
     if (qEnvironmentVariableIsSet("RABISKA_CI_SMOKE"))
