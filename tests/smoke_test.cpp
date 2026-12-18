@@ -453,6 +453,25 @@ private slots:
         QCOMPARE(results.first().toMap().value(QStringLiteral("id")).toString(), first.id);
     }
 
+
+    void monthlyEntriesAreChronological()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("monthly-order.sqlite")));
+        const QDate month = QDate::currentDate().addMonths(1);
+        Entry later = Entry::create(QStringLiteral("mais tarde"));
+        later.scheduledDate = month.addDays(19).toString(Qt::ISODate);
+        QVERIFY(repository.add(later));
+        Entry earlier = Entry::create(QStringLiteral("mais cedo"));
+        earlier.scheduledDate = month.addDays(4).toString(Qt::ISODate);
+        QVERIFY(repository.add(earlier));
+
+        const QVariantList entries = repository.entriesForMonth(month);
+        QCOMPARE(entries.size(), 2);
+        QCOMPARE(entries.at(0).toMap().value(QStringLiteral("id")).toString(), earlier.id);
+        QCOMPARE(entries.at(1).toMap().value(QStringLiteral("id")).toString(), later.id);
+    }
+
 };
 
 QTEST_GUILESS_MAIN(RabiskaTest)
