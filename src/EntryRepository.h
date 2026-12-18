@@ -21,6 +21,10 @@ public:
     bool schedule(const QString &id, const QString &date, const QString &month);
     bool undo();
     QVariantList entriesForDate(const QDate &date, bool includeDiscarded = false) const;
+    QVariantList entriesForMonth(const QDate &month, bool includeDiscarded = false) const;
+    QVariantList futureEntries(const QDate &currentDate) const;
+    QVariantList searchEntries(const QString &term) const;
+    QVariantList indexItems() const;
     QList<Entry> allEntries() const;
     int historyCount() const;
     bool exportMarkdown(const QString &path) const;
