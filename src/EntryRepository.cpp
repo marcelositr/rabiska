@@ -60,7 +60,9 @@ QString compactJson(const QJsonObject &object)
 
 bool validUuid(const QString &value)
 {
-    return !QUuid::fromString(value).isNull();
+    static const QRegularExpression expression(
+        QStringLiteral("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"));
+    return expression.match(value).hasMatch();
 }
 
 bool validEntryObject(const QJsonObject &o)

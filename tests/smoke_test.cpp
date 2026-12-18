@@ -94,6 +94,28 @@ private slots:
         }
     }
 
+    void overdueOnlyIncludesOpenScheduledTasks()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("overdue.sqlite")));
+        QVERIFY(repository.isOpen());
+
+        Entry overdue = Entry::create(QStringLiteral("tarefa vencida"));
+        overdue.kind = EntryKind::Task;
+        QVERIFY(repository.add(overdue));
+        const QString yesterday = QDate::currentDate().addDays(-1).toString(Qt::ISODate);
+        QVERIFY(repository.schedule(overdue.id, yesterday, QString()));
+
+        Entry ordinary = Entry::create(QStringLiteral("linha comum"));
+        QVERIFY(repository.add(ordinary));
+        QVERIFY(repository.schedule(ordinary.id, yesterday, QString()));
+
+        const QVariantList today = repository.entriesForDate(QDate::currentDate());
+        QCOMPARE(today.size(), 1);
+        QCOMPARE(today.first().toMap().value(QStringLiteral("id")).toString(), overdue.id);
+        QVERIFY(today.first().toMap().value(QStringLiteral("overdue")).toBool());
+    }
+
     void undoRestoresSequentialEdits()
     {
         QTemporaryDir directory;

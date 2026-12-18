@@ -103,6 +103,13 @@ ApplicationWindow {
                     onClicked: captureController.complete(modelData.id)
                 }
 
+                Label {
+                    visible: modelData.overdue
+                    text: qsTr("Vencida")
+                    color: "tomato"
+                    font.pixelSize: 11
+                }
+
                 TextField {
                     Layout.fillWidth: true
                     text: modelData.text
