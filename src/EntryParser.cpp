@@ -1,31 +1,21 @@
 #include "EntryParser.h"
 
 #include <QRegularExpression>
+#include <QSet>
 
 namespace {
-struct Token {
-    QString value;
-    int start = 0;
-    int length = 0;
-};
-
-QList<Token> matches(const QString &text, const QRegularExpression &expression)
+QString removeToken(const QString &text, const QString &token)
 {
-    QList<Token> result;
-    auto it = expression.globalMatch(text);
-    while (it.hasNext()) {
-        const auto match = it.next();
-        result.append({match.captured(), match.capturedStart(), match.capturedLength()});
-    }
-    return result;
+    return text;
 }
 
-bool separated(const QString &text, int position)
+QList<QString> captures(const QString &text, const QRegularExpression &expression)
 {
-    if (position == 0)
-        return true;
-    const QChar previous = text.at(position - 1);
-    return previous.isSpace() || previous.isPunctuation();
+    QList<QString> result;
+    auto it = expression.globalMatch(text);
+    while (it.hasNext())
+        result.append(it.next().captured());
+    return result;
 }
 }
 
@@ -38,10 +28,12 @@ ParsedEntry EntryParser::parse(const QString &line)
     if (line.trimmed().isEmpty())
         return parsed;
 
-    const auto typeTokens = matches(line, QRegularExpression(QStringLiteral("(^|\\s)([•○–])(?=\\s|$)")));
+    QString content = line;
+    const QRegularExpression typeExpression(QStringLiteral("(^|\\s)([•○–])(?=\\s|$)"));
+    const auto typeMatches = captures(content, typeExpression);
     QSet<QString> types;
-    for (const auto &token : typeTokens)
-        types.insert(token.value.trimmed());
+    for (const QString &match : typeMatches)
+        types.insert(match.trimmed());
 
     if (types.size() == 1) {
         const QString marker = *types.constBegin();
@@ -51,43 +43,45 @@ ParsedEntry EntryParser::parse(const QString &line)
             parsed.entry.kind = EntryKind::Event;
         else
             parsed.entry.kind = EntryKind::Note;
+        content.remove(typeExpression);
     }
 
-    QString content = line;
-    if (types.size() == 1) {
-        const QChar marker = parsed.entry.kind == EntryKind::Task ? QChar(0x2022)
-            : parsed.entry.kind == EntryKind::Event ? QChar(0x25CB) : QChar(0x2013);
-        content.remove(QRegularExpression(QStringLiteral("(^|\\s)%1(?=\\s|$)").arg(QString(marker))));
+    const QRegularExpression completedExpression(QStringLiteral("(^|\\s)X(?=\\s|$)"));
+    if (!captures(content, completedExpression).isEmpty()) {
+        parsed.entry.status = EntryStatus::Done;
+        content.remove(completedExpression);
     }
 
-    const auto priorities = matches(content, QRegularExpression(QStringLiteral("(^|\\s)\\*(?=\\s|$)")));
-    if (!priorities.isEmpty()) {
+    const QRegularExpression priorityExpression(QStringLiteral("(^|\\s)\\*(?=\\s|$)"));
+    if (!captures(content, priorityExpression).isEmpty()) {
         parsed.entry.priority = true;
-        content.remove(QRegularExpression(QStringLiteral("(^|\\s)\\*(?=\\s|$)")));
+        content.remove(priorityExpression);
     }
 
-    const auto inspirations = matches(content, QRegularExpression(QStringLiteral("(^|\\s)!(?=\\s|$)")));
-    if (!inspirations.isEmpty()) {
+    const QRegularExpression inspirationExpression(QStringLiteral("(^|\\s)!(?=\\s|$)"));
+    if (!captures(content, inspirationExpression).isEmpty()) {
         parsed.entry.inspiration = true;
-        content.remove(QRegularExpression(QStringLiteral("(^|\\s)!(?=\\s|$)")));
+        content.remove(inspirationExpression);
     }
 
-    const auto destinations = matches(content, QRegularExpression(QStringLiteral("(^|\\s)>(\\d{4}-\\d{2}(?:-\\d{2})?)(?=\\s|$)")));
+    const QRegularExpression destinationExpression(QStringLiteral("(^|\\s)>(\\d{4}-\\d{2}(?:-\\d{2})?)(?=\\s|$)"));
+    const auto destinations = captures(content, destinationExpression);
     if (destinations.size() == 1) {
-        const QString destination = destinations.first().value.mid(1).trimmed();
-        const QDate date = QDate::fromString(destination, Qt::ISODate);
-        if (destination.size() == 7 && QDate::fromString(destination + QStringLiteral("-01"), Qt::ISODate).isValid()) {
+        const QString destination = destinations.first().trimmed().mid(1);
+        if (destination.size() == 7
+            && QDate::fromString(destination + QStringLiteral("-01"), Qt::ISODate).isValid()) {
             parsed.entry.scheduledMonth = destination;
-            content.remove(QRegularExpression(QStringLiteral("(^|\\s)>%1(?=\\s|$)").arg(QRegularExpression::escape(destination))));
-        } else if (destination.size() == 10 && date.isValid()) {
+            content.remove(destinationExpression);
+        } else if (destination.size() == 10
+                   && QDate::fromString(destination, Qt::ISODate).isValid()) {
             parsed.entry.scheduledDate = destination;
-            content.remove(QRegularExpression(QStringLiteral("(^|\\s)>%1(?=\\s|$)").arg(QRegularExpression::escape(destination))));
+            content.remove(destinationExpression);
         }
     }
 
     const QRegularExpression collectionExpression(QStringLiteral("(^|\\s)#([\\p{L}\\p{N}][\\p{L}\\p{N}_-]*)(?=\\s|$)"));
-    const auto collections = matches(content, collectionExpression);
-    if (!collections.isEmpty()) {
+    const auto collectionMatches = captures(content, collectionExpression);
+    if (!collectionMatches.isEmpty()) {
         const auto match = collectionExpression.match(content);
         if (match.hasMatch()) {
             parsed.entry.collection = match.captured(2);
@@ -96,8 +90,8 @@ ParsedEntry EntryParser::parse(const QString &line)
     }
 
     parsed.entry.text = content.simplified();
-    if (parsed.entry.text.isEmpty()) {
+    if (parsed.entry.text.isEmpty())
         parsed.entry = Entry::create(line);
-    }
+
     return parsed;
 }

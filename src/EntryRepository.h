@@ -4,6 +4,9 @@
 
 #include <QSqlDatabase>
 #include <QVariantList>
+#include <QList>
+
+class QSqlQuery;
 
 class EntryRepository final {
 public:
@@ -25,9 +28,10 @@ private:
     bool recordHistory(const QString &entryId, const QString &action,
                        const QString &before, const QString &after);
     QString snapshot(const Entry &entry) const;
-    Entry readEntry(const class QSqlQuery &query) const;
+    Entry readEntry(const QSqlQuery &query) const;
 
     QSqlDatabase m_database;
     QString m_connectionName;
     QString m_error;
+    QList<QString> m_undoStack;
 };

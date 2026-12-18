@@ -1,24 +1,16 @@
 #include "EntryRepository.h"
 
+#include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSqlError>
 #include <QSqlQuery>
-#include <QSqlRecord>
 #include <QStandardPaths>
 #include <QDir>
 #include <QUuid>
+#include <algorithm>
 
 namespace {
-QString statusName(EntryStatus status)
-{
-    switch (status) {
-    case EntryStatus::Done: return QStringLiteral("done");
-    case EntryStatus::Discarded: return QStringLiteral("discarded");
-    default: return QStringLiteral("open");
-    }
-}
-
 QJsonObject entryObject(const Entry &e)
 {
     return {
@@ -132,17 +124,21 @@ bool EntryRepository::add(const Entry &entry)
     query.addBindValue(stored.collection.isEmpty() ? QVariant() : QVariant(stored.collection));
     query.addBindValue(stored.sortOrder);
     if (!query.exec() || !recordHistory(stored.id, QStringLiteral("created"), QString(), snapshot(stored))) {
-        m_error = query.lastError().text();
+        if (m_error.isEmpty()) m_error = query.lastError().text();
         m_database.rollback();
         return false;
     }
-    return m_database.commit();
+    if (!m_database.commit()) {
+        m_error = m_database.lastError().text();
+        return false;
+    }
+    return true;
 }
 
 bool EntryRepository::update(const Entry &entry, const QString &action)
 {
     const auto existing = allEntries();
-    auto it = std::find_if(existing.cbegin(), existing.cend(), [&](const Entry &e) { return e.id == entry.id; });
+    const auto it = std::find_if(existing.cbegin(), existing.cend(), [&](const Entry &e) { return e.id == entry.id; });
     if (it == existing.cend())
         return false;
     Entry updated = entry;
@@ -162,11 +158,16 @@ bool EntryRepository::update(const Entry &entry, const QString &action)
     query.addBindValue(updated.collection.isEmpty() ? QVariant() : QVariant(updated.collection));
     query.addBindValue(updated.id);
     if (!query.exec() || !recordHistory(updated.id, action, snapshot(*it), snapshot(updated))) {
-        m_error = query.lastError().text();
+        if (m_error.isEmpty()) m_error = query.lastError().text();
         m_database.rollback();
         return false;
     }
-    return m_database.commit();
+    if (!m_database.commit()) {
+        m_error = m_database.lastError().text();
+        return false;
+    }
+    m_undoStack.append(updated.id);
+    return true;
 }
 
 bool EntryRepository::setStatus(const QString &id, EntryStatus status)
@@ -184,6 +185,19 @@ bool EntryRepository::setStatus(const QString &id, EntryStatus status)
 
 bool EntryRepository::schedule(const QString &id, const QString &date, const QString &month)
 {
+    if (!date.isEmpty() && (date.size() != 10 || !QDate::fromString(date, Qt::ISODate).isValid())) {
+        m_error = QStringLiteral("Data inválida. Use YYYY-MM-DD.");
+        return false;
+    }
+    if (!month.isEmpty() && (month.size() != 7
+        || !QDate::fromString(month + QStringLiteral("-01"), Qt::ISODate).isValid())) {
+        m_error = QStringLiteral("Mês inválido. Use YYYY-MM.");
+        return false;
+    }
+    if (!date.isEmpty() && !month.isEmpty()) {
+        m_error = QStringLiteral("Informe uma data ou um mês, não ambos.");
+        return false;
+    }
     for (const Entry &entry : allEntries()) {
         if (entry.id == id) {
             Entry changed = entry;
@@ -229,10 +243,11 @@ QVariantList EntryRepository::entriesForDate(const QDate &date) const
 {
     QVariantList result;
     const QString day = date.toString(Qt::ISODate);
-    const QString month = date.toString(QStringLiteral("yyyy-MM"));
     for (const Entry &e : allEntries()) {
-        const QString active = e.activeDate();
-        if ((active == day || active.left(7) == month) && e.status != EntryStatus::Discarded) {
+        const bool activeToday = !e.scheduledDate.isEmpty()
+            ? e.scheduledDate == day
+            : e.scheduledMonth.isEmpty() && e.createdLocalDate.toString(Qt::ISODate) == day;
+        if (activeToday && e.status != EntryStatus::Discarded) {
             result.append(QVariantMap{
                 {QStringLiteral("id"), e.id},
                 {QStringLiteral("text"), e.text},
@@ -251,27 +266,57 @@ QVariantList EntryRepository::entriesForDate(const QDate &date) const
 
 bool EntryRepository::undo()
 {
-    QSqlQuery query(m_database);
-    if (!query.exec(QStringLiteral("SELECT id,entry_id,before_json FROM entry_history WHERE before_json IS NOT NULL ORDER BY occurred_at DESC LIMIT 1")) || !query.next())
+    if (m_undoStack.isEmpty())
         return false;
-    const QString historyId = query.value(0).toString();
-    const QString entryId = query.value(1).toString();
-    const QJsonObject before = QJsonDocument::fromJson(query.value(2).toString().toUtf8()).object();
-    Entry e;
-    e.id = before.value(QStringLiteral("id")).toString();
-    e.text = before.value(QStringLiteral("text")).toString();
-    e.kind = static_cast<EntryKind>(before.value(QStringLiteral("kind")).toInt());
-    e.status = static_cast<EntryStatus>(before.value(QStringLiteral("status")).toInt());
-    e.priority = before.value(QStringLiteral("priority")).toBool();
-    e.inspiration = before.value(QStringLiteral("inspiration")).toBool();
-    e.createdAt = before.value(QStringLiteral("created_at")).toVariant().toLongLong();
-    e.createdLocalDate = QDate::fromString(before.value(QStringLiteral("created_local_date")).toString(), Qt::ISODate);
-    e.updatedAt = QDateTime::currentMSecsSinceEpoch();
-    e.scheduledDate = before.value(QStringLiteral("scheduled_date")).toString();
-    e.scheduledMonth = before.value(QStringLiteral("scheduled_month")).toString();
-    e.collection = before.value(QStringLiteral("collection")).toString();
-    e.sortOrder = before.value(QStringLiteral("sort_order")).toVariant().toLongLong();
-    Q_UNUSED(historyId)
-    Q_UNUSED(entryId)
-    return update(e, QStringLiteral("undone"));
+    const QString entryId = m_undoStack.takeLast();
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("SELECT before_json FROM entry_history WHERE entry_id=? AND before_json IS NOT NULL AND action NOT IN ('created','undone') ORDER BY occurred_at DESC LIMIT 1"));
+    query.addBindValue(entryId);
+    if (!query.exec() || !query.next()) {
+        m_error = query.lastError().text();
+        return false;
+    }
+    const QJsonObject before = QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object();
+    Entry restored;
+    restored.id = before.value(QStringLiteral("id")).toString();
+    restored.text = before.value(QStringLiteral("text")).toString();
+    restored.kind = static_cast<EntryKind>(before.value(QStringLiteral("kind")).toInt());
+    restored.status = static_cast<EntryStatus>(before.value(QStringLiteral("status")).toInt());
+    restored.priority = before.value(QStringLiteral("priority")).toBool();
+    restored.inspiration = before.value(QStringLiteral("inspiration")).toBool();
+    restored.createdAt = before.value(QStringLiteral("created_at")).toVariant().toLongLong();
+    restored.createdLocalDate = QDate::fromString(before.value(QStringLiteral("created_local_date")).toString(), Qt::ISODate);
+    restored.updatedAt = QDateTime::currentMSecsSinceEpoch();
+    restored.scheduledDate = before.value(QStringLiteral("scheduled_date")).toString();
+    restored.scheduledMonth = before.value(QStringLiteral("scheduled_month")).toString();
+    restored.collection = before.value(QStringLiteral("collection")).toString();
+    restored.sortOrder = before.value(QStringLiteral("sort_order")).toVariant().toLongLong();
+
+    Entry current;
+    for (const Entry &entry : allEntries()) {
+        if (entry.id == entryId) { current = entry; break; }
+    }
+    if (current.id.isEmpty())
+        return false;
+
+    if (!m_database.transaction())
+        return false;
+    QSqlQuery updateQuery(m_database);
+    updateQuery.prepare(QStringLiteral("UPDATE entries SET text=?,kind=?,status=?,priority=?,inspiration=?,updated_at=?,scheduled_date=?,scheduled_month=?,collection=? WHERE id=?"));
+    updateQuery.addBindValue(restored.text);
+    updateQuery.addBindValue(static_cast<int>(restored.kind));
+    updateQuery.addBindValue(static_cast<int>(restored.status));
+    updateQuery.addBindValue(restored.priority);
+    updateQuery.addBindValue(restored.inspiration);
+    updateQuery.addBindValue(restored.updatedAt);
+    updateQuery.addBindValue(restored.scheduledDate.isEmpty() ? QVariant() : QVariant(restored.scheduledDate));
+    updateQuery.addBindValue(restored.scheduledMonth.isEmpty() ? QVariant() : QVariant(restored.scheduledMonth));
+    updateQuery.addBindValue(restored.collection.isEmpty() ? QVariant() : QVariant(restored.collection));
+    updateQuery.addBindValue(restored.id);
+    if (!updateQuery.exec() || !recordHistory(restored.id, QStringLiteral("undone"), snapshot(current), snapshot(restored))) {
+        m_error = updateQuery.lastError().text();
+        m_database.rollback();
+        return false;
+    }
+    return m_database.commit();
 }
