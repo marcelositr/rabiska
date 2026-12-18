@@ -51,6 +51,19 @@ private slots:
         QCOMPARE(today.first().toMap().value(QStringLiteral("status")).toInt(), static_cast<int>(EntryStatus::Done));
     }
 
+    void discardedEntriesAreConsultable()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("discarded-view.sqlite")));
+        Entry entry = Entry::create(QStringLiteral("consulta descartada"));
+        QVERIFY(repository.add(entry));
+        QVERIFY(repository.setStatus(entry.id, EntryStatus::Discarded));
+        QVERIFY(repository.entriesForDate(QDate::currentDate()).isEmpty());
+        const QVariantList discarded = repository.entriesForDate(QDate::currentDate(), true);
+        QCOMPARE(discarded.size(), 1);
+        QCOMPARE(discarded.first().toMap().value(QStringLiteral("status")).toInt(), static_cast<int>(EntryStatus::Discarded));
+    }
+
     void discardedEntriesCanBeUndone()
     {
         QTemporaryDir directory;

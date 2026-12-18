@@ -80,6 +80,10 @@ ApplicationWindow {
                 onClicked: exportDialog.open()
             }
             ToolButton {
+                text: captureController.showingDiscarded ? qsTr("Ocultar descartados") : qsTr("Ver descartados")
+                onClicked: captureController.toggleDiscarded()
+            }
+            ToolButton {
                 text: qsTr("Desfazer")
                 onClicked: captureController.undo()
             }
@@ -99,7 +103,8 @@ ApplicationWindow {
                 spacing: 6
 
                 ToolButton {
-                    text: modelData.status === 1 ? "X" : modelData.kind === 1 ? "•" : modelData.kind === 2 ? "○" : modelData.kind === 3 ? "–" : " "
+                    text: modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "•" : modelData.kind === 2 ? "○" : modelData.kind === 3 ? "–" : " "
+                    enabled: modelData.status !== 2
                     onClicked: captureController.complete(modelData.id)
                 }
 
@@ -113,6 +118,13 @@ ApplicationWindow {
                     visible: modelData.inspiration
                     text: "!"
                     font.bold: true
+                }
+
+                Label {
+                    visible: modelData.status === 2
+                    text: qsTr("Descartado · %1").arg(modelData.created_local_date)
+                    opacity: 0.6
+                    font.pixelSize: 11
                 }
 
                 Label {
@@ -132,7 +144,7 @@ ApplicationWindow {
                             captureController.edit(modelData.id, text)
                     }
                     font.strikeout: modelData.status === 1
-                    opacity: modelData.status === 1 ? 0.55 : 1.0
+                    opacity: modelData.status === 1 || modelData.status === 2 ? 0.55 : 1.0
                 }
 
                 Label {
@@ -149,6 +161,7 @@ ApplicationWindow {
 
                 ToolButton {
                     text: ">"
+                    enabled: modelData.status !== 2
                     onClicked: {
                         scheduleDialog.entryId = modelData.id
                         scheduleField.text = modelData.scheduled_date || modelData.scheduled_month || ""
@@ -158,6 +171,7 @@ ApplicationWindow {
 
                 ToolButton {
                     text: "×"
+                    visible: modelData.status !== 2
                     onClicked: captureController.discard(modelData.id)
                 }
             }

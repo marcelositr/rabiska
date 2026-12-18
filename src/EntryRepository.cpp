@@ -334,13 +334,32 @@ QList<Entry> EntryRepository::allEntries() const
     return result;
 }
 
-QVariantList EntryRepository::entriesForDate(const QDate &date) const
+QVariantList EntryRepository::entriesForDate(const QDate &date, bool includeDiscarded) const
 {
     QVariantList todayEntries;
     QVariantList overdueEntries;
+    QVariantList discardedEntries;
     const QString day = date.toString(Qt::ISODate);
     const QString month = date.toString(QStringLiteral("yyyy-MM"));
     for (const Entry &e : allEntries()) {
+        if (e.status == EntryStatus::Discarded) {
+            if (includeDiscarded) {
+                discardedEntries.append(QVariantMap{
+                    {QStringLiteral("id"), e.id},
+                    {QStringLiteral("text"), e.text},
+                    {QStringLiteral("kind"), static_cast<int>(e.kind)},
+                    {QStringLiteral("status"), static_cast<int>(e.status)},
+                    {QStringLiteral("priority"), e.priority},
+                    {QStringLiteral("inspiration"), e.inspiration},
+                    {QStringLiteral("collection"), e.collection},
+                    {QStringLiteral("scheduled_date"), e.scheduledDate},
+                    {QStringLiteral("scheduled_month"), e.scheduledMonth},
+                    {QStringLiteral("created_local_date"), e.createdLocalDate.toString(Qt::ISODate)},
+                    {QStringLiteral("overdue"), false}
+                });
+            }
+            continue;
+        }
         const bool activeToday = !e.scheduledDate.isEmpty()
             ? e.scheduledDate == day
             : e.scheduledMonth.isEmpty() && e.createdLocalDate.toString(Qt::ISODate) == day;
@@ -358,6 +377,7 @@ QVariantList EntryRepository::entriesForDate(const QDate &date) const
                 {QStringLiteral("collection"), e.collection},
                 {QStringLiteral("scheduled_date"), e.scheduledDate},
                 {QStringLiteral("scheduled_month"), e.scheduledMonth},
+                {QStringLiteral("created_local_date"), e.createdLocalDate.toString(Qt::ISODate)},
                 {QStringLiteral("overdue"), overdueTask}
             };
             if (overdueTask)
@@ -367,6 +387,7 @@ QVariantList EntryRepository::entriesForDate(const QDate &date) const
         }
     }
     todayEntries.append(overdueEntries);
+    todayEntries.append(discardedEntries);
     return todayEntries;
 }
 

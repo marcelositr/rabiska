@@ -19,10 +19,18 @@ CaptureController::CaptureController(QObject *parent)
 
 QVariantList CaptureController::entries() const
 {
-    return m_repository.entriesForDate(QDate::currentDate());
+    return m_repository.entriesForDate(QDate::currentDate(), m_showDiscarded);
 }
 
 QString CaptureController::error() const { return m_error; }
+
+bool CaptureController::showingDiscarded() const { return m_showDiscarded; }
+
+void CaptureController::toggleDiscarded()
+{
+    m_showDiscarded = !m_showDiscarded;
+    emit entriesChanged();
+}
 
 void CaptureController::setError(const QString &message)
 {

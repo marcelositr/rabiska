@@ -20,7 +20,7 @@ public:
     bool setStatus(const QString &id, EntryStatus status);
     bool schedule(const QString &id, const QString &date, const QString &month);
     bool undo();
-    QVariantList entriesForDate(const QDate &date) const;
+    QVariantList entriesForDate(const QDate &date, bool includeDiscarded = false) const;
     QList<Entry> allEntries() const;
     int historyCount() const;
     bool exportMarkdown(const QString &path) const;
