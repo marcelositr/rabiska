@@ -20,8 +20,11 @@ CaptureController::CaptureController(QObject *parent)
 
 QVariantList CaptureController::entries() const
 {
-    if (m_view == QStringLiteral("monthly"))
-        return m_repository.entriesForMonth(m_month, m_showDiscarded);
+    if (m_view == QStringLiteral("monthly")) {
+        QVariantList result = m_repository.entriesForMonth(m_month, m_showDiscarded);
+        result.append(m_repository.migrationGhostsForMonth(m_month));
+        return result;
+    }
     if (m_view == QStringLiteral("future"))
         return m_repository.futureEntries(QDate::currentDate());
     if (m_view == QStringLiteral("search"))
@@ -47,8 +50,11 @@ QVariantList CaptureController::monthCalendar() const
     QHash<QString, int> counts;
     const QVariantList monthEntries = m_repository.entriesForMonth(m_month);
     for (const QVariant &value : monthEntries) {
-        const QString date = value.toMap().value(QStringLiteral("active_date")).toString();
-        if (!date.isEmpty())
+        const QVariantMap entry = value.toMap();
+        if (!entry.value(QStringLiteral("scheduled_month")).toString().isEmpty())
+            continue;
+        const QString date = entry.value(QStringLiteral("active_date")).toString();
+        if (!date.isEmpty() && date.size() >= 10)
             ++counts[date.left(10)];
     }
 
@@ -113,6 +119,22 @@ void CaptureController::openMonth(const QString &month)
     m_view = QStringLiteral("monthly");
     m_showDiscarded = false;
     emit entriesChanged();
+}
+
+void CaptureController::openEntry(const QString &id)
+{
+    for (const Entry &entry : m_repository.allEntries()) {
+        if (entry.id != id)
+            continue;
+        const QDate activeDate = QDate::fromString(entry.activeDate().left(10), Qt::ISODate);
+        if (!activeDate.isValid())
+            return;
+        m_month = QDate(activeDate.year(), activeDate.month(), 1);
+        m_view = QStringLiteral("monthly");
+        m_showDiscarded = false;
+        emit entriesChanged();
+        return;
+    }
 }
 
 void CaptureController::openCollection(const QString &collection)
