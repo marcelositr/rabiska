@@ -5,7 +5,7 @@ import QtQuick.Dialogs
 
 ApplicationWindow {
     id: window
-    width: 760
+    width: 820
     height: 900
     visible: true
     title: qsTr("Rabiska")
@@ -42,12 +42,12 @@ ApplicationWindow {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 28
-        spacing: 18
+        anchors.margins: 24
+        spacing: 12
 
         Label {
             text: Qt.formatDate(new Date(), "dddd, d 'de' MMMM")
-            font.pixelSize: 14
+            font.pixelSize: 13
             opacity: 0.65
         }
 
@@ -58,28 +58,58 @@ ApplicationWindow {
             focus: true
             selectByMouse: true
             onAccepted: {
-                if (captureController.capture(text))
+                if (captureController.capture(text)) {
                     clear()
+                    captureField.forceActiveFocus()
+                }
             }
         }
 
         RowLayout {
             Layout.fillWidth: true
+            spacing: 4
+            ToolButton { text: qsTr("Hoje"); onClicked: captureController.navigate("daily") }
+            ToolButton { text: qsTr("Mês"); onClicked: captureController.navigate("monthly") }
+            ToolButton { text: qsTr("Futuro"); onClicked: captureController.navigate("future") }
+            ToolButton { text: qsTr("Índice"); onClicked: captureController.navigate("index") }
+            ToolButton { text: qsTr("Busca"); onClicked: captureController.navigate("search") }
+            Item { Layout.fillWidth: true }
+            ToolButton { text: qsTr("Importar"); onClicked: importDialog.open() }
+            ToolButton { text: qsTr("Exportar"); onClicked: exportDialog.open() }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
             Label {
-                text: captureController.showingDiscarded ? qsTr("Hoje + descartados") : qsTr("Hoje")
+                Layout.fillWidth: true
+                text: {
+                    if (captureController.view === "daily")
+                        return captureController.showingDiscarded ? qsTr("Hoje + descartados") : qsTr("Hoje")
+                    if (captureController.view === "monthly")
+                        return captureController.monthLabel
+                    if (captureController.view === "future")
+                        return qsTr("Futuro")
+                    if (captureController.view === "index")
+                        return qsTr("Índice")
+                    if (captureController.view === "search")
+                        return qsTr("Busca")
+                    return qsTr("Coleção")
+                }
                 font.pixelSize: 20
                 font.bold: true
             }
-            Item { Layout.fillWidth: true }
             ToolButton {
-                text: qsTr("Importar")
-                onClicked: importDialog.open()
+                visible: captureController.view === "monthly"
+                text: "‹"
+                onClicked: captureController.previousMonth()
             }
             ToolButton {
-                text: qsTr("Exportar")
-                onClicked: exportDialog.open()
+                visible: captureController.view === "monthly"
+                text: "›"
+                onClicked: captureController.nextMonth()
             }
             ToolButton {
+                visible: captureController.view === "daily"
                 text: captureController.showingDiscarded ? qsTr("Ocultar descartados") : qsTr("Ver descartados")
                 onClicked: captureController.toggleDiscarded()
             }
@@ -89,10 +119,49 @@ ApplicationWindow {
             }
         }
 
+        TextField {
+            id: searchField
+            Layout.fillWidth: true
+            visible: captureController.view === "search"
+            placeholderText: qsTr("Buscar no texto e nas coleções")
+            text: captureController.searchTerm
+            onTextEdited: captureController.setSearchTerm(text)
+        }
+
+        ListView {
+            id: indexList
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: captureController.view === "index"
+            clip: true
+            spacing: 2
+            model: captureController.indexItems
+
+            delegate: RowLayout {
+                required property var modelData
+                width: indexList.width
+                ToolButton {
+                    Layout.fillWidth: true
+                    text: (modelData.type === "month" ? "▦ " : "#") + modelData.name
+                    onClicked: {
+                        if (modelData.type === "month")
+                            captureController.openMonth(modelData.name)
+                        else
+                            captureController.openCollection(modelData.name)
+                    }
+                }
+                Label {
+                    text: modelData.count
+                    opacity: 0.6
+                }
+            }
+        }
+
         ListView {
             id: entryList
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: captureController.view !== "index"
             clip: true
             spacing: 4
             model: captureController.entries
@@ -101,6 +170,13 @@ ApplicationWindow {
                 required property var modelData
                 width: entryList.width
                 spacing: 6
+
+                Label {
+                    visible: captureController.view === "monthly"
+                    text: modelData.active_date
+                    font.pixelSize: 11
+                    opacity: 0.6
+                }
 
                 ToolButton {
                     text: modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "•" : modelData.kind === 2 ? "○" : modelData.kind === 3 ? "–" : " "
@@ -118,13 +194,6 @@ ApplicationWindow {
                     visible: modelData.inspiration
                     text: "!"
                     font.bold: true
-                }
-
-                Label {
-                    visible: modelData.status === 2
-                    text: qsTr("Descartado · %1").arg(modelData.created_local_date)
-                    opacity: 0.6
-                    font.pixelSize: 11
                 }
 
                 Label {
