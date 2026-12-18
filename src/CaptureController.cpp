@@ -24,6 +24,14 @@ QVariantList CaptureController::entries() const
 
 QString CaptureController::error() const { return m_error; }
 
+void CaptureController::setError(const QString &message)
+{
+    if (m_error == message)
+        return;
+    m_error = message;
+    emit errorChanged();
+}
+
 QString CaptureController::localPath(const QString &url) const
 {
     const QUrl parsed(url);
@@ -37,10 +45,10 @@ bool CaptureController::capture(const QString &line)
     const ParsedEntry parsed = EntryParser::parse(line);
     const bool ok = m_repository.add(parsed.entry);
     if (!ok) {
-        m_error = m_repository.errorString();
-        emit errorChanged();
+        setError(m_repository.errorString().isEmpty() ? QStringLiteral("A operação falhou.") : m_repository.errorString());
         return false;
     }
+    setError(QString());
     emit entriesChanged();
     return true;
 }
@@ -52,8 +60,8 @@ bool CaptureController::edit(const QString &id, const QString &text)
             Entry changed = entry;
             changed.text = text;
             const bool ok = m_repository.update(changed);
-            if (ok) emit entriesChanged();
-            else { m_error = m_repository.errorString(); emit errorChanged(); }
+            if (ok) { setError(QString()); emit entriesChanged(); }
+            else setError(m_repository.errorString().isEmpty() ? QStringLiteral("Não foi possível editar o registro.") : m_repository.errorString());
             return ok;
         }
     }
@@ -76,7 +84,7 @@ bool CaptureController::complete(const QString &id)
 bool CaptureController::discard(const QString &id)
 {
     const bool ok = m_repository.setStatus(id, EntryStatus::Discarded);
-    if (ok) emit entriesChanged();
+    if (ok) { setError(QString()); emit entriesChanged(); }
     return ok;
 }
 
@@ -84,16 +92,16 @@ bool CaptureController::schedule(const QString &id, const QString &destination)
 {
     const bool month = destination.size() == 7;
     const bool ok = m_repository.schedule(id, month ? QString() : destination, month ? destination : QString());
-    if (ok) emit entriesChanged();
-    else { m_error = m_repository.errorString(); emit errorChanged(); }
+    if (ok) { setError(QString()); emit entriesChanged(); }
+    else setError(m_repository.errorString().isEmpty() ? QStringLiteral("A operação falhou.") : m_repository.errorString());
     return ok;
 }
 
 bool CaptureController::undo()
 {
     const bool ok = m_repository.undo();
-    if (ok) emit entriesChanged();
-    else { m_error = m_repository.errorString(); emit errorChanged(); }
+    if (ok) { setError(QString()); emit entriesChanged(); }
+    else setError(m_repository.errorString().isEmpty() ? QStringLiteral("A operação falhou.") : m_repository.errorString());
     return ok;
 }
 
@@ -107,8 +115,8 @@ bool CaptureController::exportMarkdown(const QString &url)
 bool CaptureController::importMarkdown(const QString &url)
 {
     const bool ok = m_repository.importMarkdown(localPath(url));
-    if (ok) emit entriesChanged();
-    else { m_error = m_repository.errorString(); emit errorChanged(); }
+    if (ok) { setError(QString()); emit entriesChanged(); }
+    else setError(m_repository.errorString().isEmpty() ? QStringLiteral("A operação falhou.") : m_repository.errorString());
     return ok;
 }
 

@@ -4,11 +4,6 @@
 #include <QSet>
 
 namespace {
-QString removeToken(const QString &text, const QString &token)
-{
-    return text;
-}
-
 QList<QString> captures(const QString &text, const QRegularExpression &expression)
 {
     QList<QString> result;
@@ -89,7 +84,7 @@ ParsedEntry EntryParser::parse(const QString &line)
         }
     }
 
-    parsed.entry.text = content.simplified();
+    parsed.entry.text = content.trimmed();
     if (parsed.entry.text.isEmpty())
         parsed.entry = Entry::create(line);
 

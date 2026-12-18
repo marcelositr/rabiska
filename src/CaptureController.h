@@ -28,6 +28,7 @@ signals:
     void errorChanged();
 
 private:
+    void setError(const QString &message);
     QString localPath(const QString &url) const;
     EntryRepository m_repository;
     QString m_error;

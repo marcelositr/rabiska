@@ -104,6 +104,18 @@ ApplicationWindow {
                 }
 
                 Label {
+                    visible: modelData.priority
+                    text: "*"
+                    font.bold: true
+                }
+
+                Label {
+                    visible: modelData.inspiration
+                    text: "!"
+                    font.bold: true
+                }
+
+                Label {
                     visible: modelData.overdue
                     text: qsTr("Vencida")
                     color: "tomato"
@@ -121,6 +133,18 @@ ApplicationWindow {
                     }
                     font.strikeout: modelData.status === 1
                     opacity: modelData.status === 1 ? 0.55 : 1.0
+                }
+
+                Label {
+                    visible: modelData.collection.length > 0
+                    text: "#" + modelData.collection
+                    opacity: 0.65
+                }
+
+                Label {
+                    visible: modelData.scheduled_date.length > 0 || modelData.scheduled_month.length > 0
+                    text: ">" + (modelData.scheduled_date || modelData.scheduled_month)
+                    opacity: 0.65
                 }
 
                 ToolButton {
