@@ -3,6 +3,7 @@
 
 #include <QStandardPaths>
 #include <QDir>
+#include <QUrl>
 
 CaptureController::CaptureController(QObject *parent)
     : QObject(parent)
@@ -22,6 +23,12 @@ QVariantList CaptureController::entries() const
 }
 
 QString CaptureController::error() const { return m_error; }
+
+QString CaptureController::localPath(const QString &url) const
+{
+    const QUrl parsed(url);
+    return parsed.isLocalFile() ? parsed.toLocalFile() : url;
+}
 
 bool CaptureController::capture(const QString &line)
 {
@@ -46,6 +53,7 @@ bool CaptureController::edit(const QString &id, const QString &text)
             changed.text = text;
             const bool ok = m_repository.update(changed);
             if (ok) emit entriesChanged();
+            else { m_error = m_repository.errorString(); emit errorChanged(); }
             return ok;
         }
     }
@@ -54,9 +62,15 @@ bool CaptureController::edit(const QString &id, const QString &text)
 
 bool CaptureController::complete(const QString &id)
 {
-    const bool ok = m_repository.setStatus(id, EntryStatus::Done);
-    if (ok) emit entriesChanged();
-    return ok;
+    for (const Entry &entry : m_repository.allEntries()) {
+        if (entry.id == id) {
+            const EntryStatus status = entry.status == EntryStatus::Done ? EntryStatus::Open : EntryStatus::Done;
+            const bool ok = m_repository.setStatus(id, status);
+            if (ok) emit entriesChanged();
+            return ok;
+        }
+    }
+    return false;
 }
 
 bool CaptureController::discard(const QString &id)
@@ -71,6 +85,7 @@ bool CaptureController::schedule(const QString &id, const QString &destination)
     const bool month = destination.size() == 7;
     const bool ok = m_repository.schedule(id, month ? QString() : destination, month ? destination : QString());
     if (ok) emit entriesChanged();
+    else { m_error = m_repository.errorString(); emit errorChanged(); }
     return ok;
 }
 
@@ -78,6 +93,22 @@ bool CaptureController::undo()
 {
     const bool ok = m_repository.undo();
     if (ok) emit entriesChanged();
+    else { m_error = m_repository.errorString(); emit errorChanged(); }
+    return ok;
+}
+
+bool CaptureController::exportMarkdown(const QString &url)
+{
+    const bool ok = m_repository.exportMarkdown(localPath(url));
+    if (!ok) { m_error = m_repository.errorString(); emit errorChanged(); }
+    return ok;
+}
+
+bool CaptureController::importMarkdown(const QString &url)
+{
+    const bool ok = m_repository.importMarkdown(localPath(url));
+    if (ok) emit entriesChanged();
+    else { m_error = m_repository.errorString(); emit errorChanged(); }
     return ok;
 }
 

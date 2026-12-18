@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 
 ApplicationWindow {
     id: window
@@ -8,6 +9,36 @@ ApplicationWindow {
     height: 900
     visible: true
     title: qsTr("Rabiska")
+
+    FileDialog {
+        id: exportDialog
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("Markdown (*.md)")]
+        defaultSuffix: "md"
+        onAccepted: captureController.exportMarkdown(selectedFile.toString())
+    }
+
+    FileDialog {
+        id: importDialog
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Markdown (*.md)")]
+        onAccepted: captureController.importMarkdown(selectedFile.toString())
+    }
+
+    Dialog {
+        id: scheduleDialog
+        modal: true
+        title: qsTr("Agendar ou migrar")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        property string entryId: ""
+        contentItem: TextField {
+            id: scheduleField
+            placeholderText: qsTr("YYYY-MM ou YYYY-MM-DD")
+            selectByMouse: true
+        }
+        onAccepted: captureController.schedule(entryId, scheduleField.text.trim())
+        onOpened: scheduleField.forceActiveFocus()
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -41,8 +72,15 @@ ApplicationWindow {
             }
             Item { Layout.fillWidth: true }
             ToolButton {
+                text: qsTr("Importar")
+                onClicked: importDialog.open()
+            }
+            ToolButton {
+                text: qsTr("Exportar")
+                onClicked: exportDialog.open()
+            }
+            ToolButton {
                 text: qsTr("Desfazer")
-                enabled: true
                 onClicked: captureController.undo()
             }
         }
@@ -58,7 +96,7 @@ ApplicationWindow {
             delegate: RowLayout {
                 required property var modelData
                 width: entryList.width
-                spacing: 10
+                spacing: 6
 
                 ToolButton {
                     text: modelData.status === 1 ? "X" : modelData.kind === 1 ? "•" : modelData.kind === 2 ? "○" : modelData.kind === 3 ? "–" : " "
@@ -76,6 +114,15 @@ ApplicationWindow {
                     }
                     font.strikeout: modelData.status === 1
                     opacity: modelData.status === 1 ? 0.55 : 1.0
+                }
+
+                ToolButton {
+                    text: ">"
+                    onClicked: {
+                        scheduleDialog.entryId = modelData.id
+                        scheduleField.text = modelData.scheduled_date || modelData.scheduled_month || ""
+                        scheduleDialog.open()
+                    }
                 }
 
                 ToolButton {

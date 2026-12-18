@@ -22,6 +22,8 @@ public:
     bool undo();
     QVariantList entriesForDate(const QDate &date) const;
     QList<Entry> allEntries() const;
+    bool exportMarkdown(const QString &path) const;
+    bool importMarkdown(const QString &path);
 
 private:
     bool initialize();
@@ -33,5 +35,6 @@ private:
     QSqlDatabase m_database;
     QString m_connectionName;
     QString m_error;
+    QString m_lastHistoryId;
     QList<QString> m_undoStack;
 };

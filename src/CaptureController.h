@@ -19,6 +19,8 @@ public:
     Q_INVOKABLE bool discard(const QString &id);
     Q_INVOKABLE bool schedule(const QString &id, const QString &destination);
     Q_INVOKABLE bool undo();
+    Q_INVOKABLE bool exportMarkdown(const QString &url);
+    Q_INVOKABLE bool importMarkdown(const QString &url);
     Q_INVOKABLE void refresh();
 
 signals:
@@ -26,6 +28,7 @@ signals:
     void errorChanged();
 
 private:
+    QString localPath(const QString &url) const;
     EntryRepository m_repository;
     QString m_error;
 };

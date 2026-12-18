@@ -1,8 +1,10 @@
 #include "EntryRepository.h"
 
 #include <QDateTime>
+#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStandardPaths>
@@ -23,11 +25,82 @@ QJsonObject entryObject(const Entry &e)
         {QStringLiteral("created_at"), e.createdAt},
         {QStringLiteral("created_local_date"), e.createdLocalDate.toString(Qt::ISODate)},
         {QStringLiteral("updated_at"), e.updatedAt},
-        {QStringLiteral("scheduled_date"), e.scheduledDate},
-        {QStringLiteral("scheduled_month"), e.scheduledMonth},
-        {QStringLiteral("collection"), e.collection},
+        {QStringLiteral("scheduled_date"), e.scheduledDate.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(e.scheduledDate)},
+        {QStringLiteral("scheduled_month"), e.scheduledMonth.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(e.scheduledMonth)},
+        {QStringLiteral("collection"), e.collection.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(e.collection)},
         {QStringLiteral("sort_order"), e.sortOrder}
     };
+}
+
+Entry entryFromObject(const QJsonObject &o)
+{
+    Entry e;
+    e.id = o.value(QStringLiteral("id")).toString();
+    e.text = o.value(QStringLiteral("text")).toString();
+    e.kind = static_cast<EntryKind>(o.value(QStringLiteral("kind")).toInt());
+    e.status = static_cast<EntryStatus>(o.value(QStringLiteral("status")).toInt());
+    e.priority = o.value(QStringLiteral("priority")).toBool();
+    e.inspiration = o.value(QStringLiteral("inspiration")).toBool();
+    e.createdAt = o.value(QStringLiteral("created_at")).toVariant().toLongLong();
+    e.createdLocalDate = QDate::fromString(o.value(QStringLiteral("created_local_date")).toString(), Qt::ISODate);
+    e.updatedAt = o.value(QStringLiteral("updated_at")).toVariant().toLongLong();
+    e.scheduledDate = o.value(QStringLiteral("scheduled_date")).toString();
+    e.scheduledMonth = o.value(QStringLiteral("scheduled_month")).toString();
+    e.collection = o.value(QStringLiteral("collection")).toString();
+    e.sortOrder = o.value(QStringLiteral("sort_order")).toVariant().toLongLong();
+    return e;
+}
+
+QString compactJson(const QJsonObject &object)
+{
+    return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
+}
+
+bool validUuid(const QString &value)
+{
+    return !QUuid::fromString(value).isNull();
+}
+
+bool validEntryObject(const QJsonObject &o)
+{
+    const QString id = o.value(QStringLiteral("id")).toString();
+    const QString date = o.value(QStringLiteral("created_local_date")).toString();
+    const QString scheduledDate = o.value(QStringLiteral("scheduled_date")).toString();
+    const QString scheduledMonth = o.value(QStringLiteral("scheduled_month")).toString();
+    const int kind = o.value(QStringLiteral("kind")).toInt(-1);
+    const int status = o.value(QStringLiteral("status")).toInt(-1);
+    if (!validUuid(id) || !o.value(QStringLiteral("text")).isString()
+        || kind < 0 || kind > 3 || status < 0 || status > 2
+        || !o.value(QStringLiteral("created_at")).isDouble()
+        || !o.value(QStringLiteral("updated_at")).isDouble()
+        || !o.value(QStringLiteral("sort_order")).isDouble()
+        || !QDate::fromString(date, Qt::ISODate).isValid()
+        || (!scheduledDate.isEmpty() && !QDate::fromString(scheduledDate, Qt::ISODate).isValid())
+        || (!scheduledMonth.isEmpty() && (scheduledMonth.size() != 7
+            || !QDate::fromString(scheduledMonth + QStringLiteral("-01"), Qt::ISODate).isValid()))
+        || (!scheduledDate.isEmpty() && !scheduledMonth.isEmpty()))
+        return false;
+    return true;
+}
+
+QList<QJsonObject> readBlocks(const QString &section, const QString &marker, bool *ok)
+{
+    QList<QJsonObject> result;
+    const QRegularExpression expression(
+        QStringLiteral("<!-- %1 -->\\s*```yaml\\s*\\n(.*?)\\n```")
+            .arg(QRegularExpression::escape(marker)),
+        QRegularExpression::DotMatchesEverythingOption);
+    auto it = expression.globalMatch(section);
+    while (it.hasNext()) {
+        const auto match = it.next();
+        const QJsonDocument document = QJsonDocument::fromJson(match.captured(1).toUtf8());
+        if (!document.isObject()) {
+            *ok = false;
+            return {};
+        }
+        result.append(document.object());
+    }
+    return result;
 }
 }
 
@@ -73,15 +146,16 @@ bool EntryRepository::initialize()
 
 QString EntryRepository::snapshot(const Entry &entry) const
 {
-    return QString::fromUtf8(QJsonDocument(entryObject(entry)).toJson(QJsonDocument::Compact));
+    return compactJson(entryObject(entry));
 }
 
 bool EntryRepository::recordHistory(const QString &entryId, const QString &action,
                                     const QString &before, const QString &after)
 {
+    m_lastHistoryId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("INSERT INTO entry_history(id, entry_id, action, before_json, after_json, occurred_at) VALUES(?, ?, ?, ?, ?, ?)"));
-    query.addBindValue(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    query.addBindValue(m_lastHistoryId);
     query.addBindValue(entryId);
     query.addBindValue(action);
     query.addBindValue(before.isNull() ? QVariant() : QVariant(before));
@@ -166,7 +240,7 @@ bool EntryRepository::update(const Entry &entry, const QString &action)
         m_error = m_database.lastError().text();
         return false;
     }
-    m_undoStack.append(updated.id);
+    m_undoStack.append(m_lastHistoryId);
     return true;
 }
 
@@ -177,7 +251,7 @@ bool EntryRepository::setStatus(const QString &id, EntryStatus status)
             Entry changed = entry;
             changed.status = status;
             return update(changed, status == EntryStatus::Done ? QStringLiteral("completed")
-                : status == EntryStatus::Discarded ? QStringLiteral("discarded") : QStringLiteral("undone"));
+                : status == EntryStatus::Discarded ? QStringLiteral("discarded") : QStringLiteral("reopened"));
         }
     }
     return false;
@@ -268,29 +342,18 @@ bool EntryRepository::undo()
 {
     if (m_undoStack.isEmpty())
         return false;
-    const QString entryId = m_undoStack.takeLast();
+    const QString historyId = m_undoStack.takeLast();
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("SELECT before_json FROM entry_history WHERE entry_id=? AND before_json IS NOT NULL AND action NOT IN ('created','undone') ORDER BY occurred_at DESC LIMIT 1"));
-    query.addBindValue(entryId);
+    query.prepare(QStringLiteral("SELECT entry_id,before_json FROM entry_history WHERE id=?"));
+    query.addBindValue(historyId);
     if (!query.exec() || !query.next()) {
         m_error = query.lastError().text();
         return false;
     }
-    const QJsonObject before = QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object();
-    Entry restored;
-    restored.id = before.value(QStringLiteral("id")).toString();
-    restored.text = before.value(QStringLiteral("text")).toString();
-    restored.kind = static_cast<EntryKind>(before.value(QStringLiteral("kind")).toInt());
-    restored.status = static_cast<EntryStatus>(before.value(QStringLiteral("status")).toInt());
-    restored.priority = before.value(QStringLiteral("priority")).toBool();
-    restored.inspiration = before.value(QStringLiteral("inspiration")).toBool();
-    restored.createdAt = before.value(QStringLiteral("created_at")).toVariant().toLongLong();
-    restored.createdLocalDate = QDate::fromString(before.value(QStringLiteral("created_local_date")).toString(), Qt::ISODate);
+    const QString entryId = query.value(0).toString();
+    const QJsonObject before = QJsonDocument::fromJson(query.value(1).toString().toUtf8()).object();
+    Entry restored = entryFromObject(before);
     restored.updatedAt = QDateTime::currentMSecsSinceEpoch();
-    restored.scheduledDate = before.value(QStringLiteral("scheduled_date")).toString();
-    restored.scheduledMonth = before.value(QStringLiteral("scheduled_month")).toString();
-    restored.collection = before.value(QStringLiteral("collection")).toString();
-    restored.sortOrder = before.value(QStringLiteral("sort_order")).toVariant().toLongLong();
 
     Entry current;
     for (const Entry &entry : allEntries()) {
@@ -319,4 +382,234 @@ bool EntryRepository::undo()
         return false;
     }
     return m_database.commit();
+}
+
+bool EntryRepository::exportMarkdown(const QString &path) const
+{
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        const_cast<EntryRepository *>(this)->m_error = file.errorString();
+        return false;
+    }
+
+    QString output = QStringLiteral("---\nformat_id: entry-stream\nformat_version: 1\nexported_at: %1\n---\n\n# Entries\n\n")
+        .arg(QDateTime::currentMSecsSinceEpoch());
+    for (const Entry &entry : allEntries()) {
+        output += QStringLiteral("<!-- entry -->\n```yaml\n%1\n```\n\n")
+            .arg(compactJson(entryObject(entry)));
+    }
+
+    output += QStringLiteral("# History\n\n");
+    QSqlQuery query(m_database);
+    if (!query.exec(QStringLiteral("SELECT id,entry_id,action,before_json,after_json,occurred_at FROM entry_history ORDER BY occurred_at,id"))) {
+        const_cast<EntryRepository *>(this)->m_error = query.lastError().text();
+        return false;
+    }
+    while (query.next()) {
+        QJsonObject history{
+            {QStringLiteral("id"), query.value(0).toString()},
+            {QStringLiteral("entry_id"), query.value(1).toString()},
+            {QStringLiteral("action"), query.value(2).toString()},
+            {QStringLiteral("before"), query.value(3).isNull() ? QJsonValue(QJsonValue::Null)
+                : QJsonValue(QJsonDocument::fromJson(query.value(3).toString().toUtf8()).object())},
+            {QStringLiteral("after"), query.value(4).isNull() ? QJsonValue(QJsonValue::Null)
+                : QJsonValue(QJsonDocument::fromJson(query.value(4).toString().toUtf8()).object())},
+            {QStringLiteral("occurred_at"), query.value(5).toLongLong()}
+        };
+        output += QStringLiteral("<!-- history -->\n```yaml\n%1\n```\n\n").arg(compactJson(history));
+    }
+
+    if (file.write(output.toUtf8()) < 0) {
+        const_cast<EntryRepository *>(this)->m_error = file.errorString();
+        return false;
+    }
+    return true;
+}
+
+bool EntryRepository::importMarkdown(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        m_error = file.errorString();
+        return false;
+    }
+    const QString input = QString::fromUtf8(file.readAll());
+    const QRegularExpression frontMatter(QStringLiteral("^---\\s*\\n([\\s\\S]*?)\\n---\\s*\\n"));
+    const auto front = frontMatter.match(input);
+    if (!front.hasMatch()) {
+        m_error = QStringLiteral("Front matter ausente ou inválido.");
+        return false;
+    }
+    const QString metadata = front.captured(1);
+    if (!metadata.contains(QStringLiteral("format_id: entry-stream"))
+        || !metadata.contains(QStringLiteral("format_version: 1"))) {
+        m_error = QStringLiteral("Formato incompatível ou versão não suportada.");
+        return false;
+    }
+
+    const int entriesStart = input.indexOf(QStringLiteral("# Entries"));
+    const int historyStart = input.indexOf(QStringLiteral("# History"));
+    if (entriesStart < 0 || historyStart < entriesStart) {
+        m_error = QStringLiteral("As seções Entries e History são obrigatórias.");
+        return false;
+    }
+    bool parseOk = true;
+    const QString entriesSection = input.mid(entriesStart, historyStart - entriesStart);
+    const QString historySection = input.mid(historyStart);
+    const QList<QJsonObject> importedEntries = readBlocks(entriesSection, QStringLiteral("entry"), &parseOk);
+    const QList<QJsonObject> importedHistory = readBlocks(historySection, QStringLiteral("history"), &parseOk);
+    if (!parseOk) {
+        m_error = QStringLiteral("Um bloco YAML/JSON está inválido.");
+        return false;
+    }
+
+    QMap<QString, QJsonObject> uniqueEntries;
+    for (const QJsonObject &object : importedEntries) {
+        if (!validEntryObject(object)) {
+            m_error = QStringLiteral("Entry inválido no arquivo: campos obrigatórios ou valores fora do formato.");
+            return false;
+        }
+        const QString id = object.value(QStringLiteral("id")).toString();
+        if (uniqueEntries.contains(id) && uniqueEntries.value(id) != object) {
+            m_error = QStringLiteral("O arquivo contém IDs de Entry repetidos com conteúdo divergente.");
+            return false;
+        }
+        uniqueEntries.insert(id, object);
+    }
+
+    QMap<QString, QJsonObject> uniqueHistory;
+    for (const QJsonObject &object : importedHistory) {
+        const QString id = object.value(QStringLiteral("id")).toString();
+        const QString entryId = object.value(QStringLiteral("entry_id")).toString();
+        if (!validUuid(id) || !validUuid(entryId) || object.value(QStringLiteral("action")).toString().isEmpty()
+            || !object.value(QStringLiteral("occurred_at")).isDouble()
+            || !(object.value(QStringLiteral("before")).isNull() || object.value(QStringLiteral("before")).isObject())
+            || !(object.value(QStringLiteral("after")).isNull() || object.value(QStringLiteral("after")).isObject())) {
+            m_error = QStringLiteral("Evento de histórico inválido.");
+            return false;
+        }
+        if (uniqueHistory.contains(id) && uniqueHistory.value(id) != object) {
+            m_error = QStringLiteral("O arquivo contém IDs de histórico repetidos com conteúdo divergente.");
+            return false;
+        }
+        uniqueHistory.insert(id, object);
+    }
+
+    if (!m_database.transaction()) {
+        m_error = m_database.lastError().text();
+        return false;
+    }
+    auto fail = [this]() {
+        m_database.rollback();
+        return false;
+    };
+
+    QSet<qint64> usedOrders;
+    qint64 maxOrder = 0;
+    QSqlQuery existingQuery(m_database);
+    if (!existingQuery.exec(QStringLiteral("SELECT id,text,kind,status,priority,inspiration,created_at,created_local_date,updated_at,scheduled_date,scheduled_month,collection,sort_order FROM entries"))) {
+        m_error = existingQuery.lastError().text();
+        return fail();
+    }
+    QMap<QString, QJsonObject> existingEntries;
+    while (existingQuery.next()) {
+        const Entry e = readEntry(existingQuery);
+        existingEntries.insert(e.id, entryObject(e));
+        usedOrders.insert(e.sortOrder);
+        maxOrder = qMax(maxOrder, e.sortOrder);
+    }
+
+    for (const QJsonObject &sourceObject : uniqueEntries) {
+        const QString id = sourceObject.value(QStringLiteral("id")).toString();
+        if (existingEntries.contains(id)) {
+            if (existingEntries.value(id) != sourceObject) {
+                m_error = QStringLiteral("Conflito: o ID %1 já existe com conteúdo diferente.").arg(id);
+                return fail();
+            }
+            continue;
+        }
+
+        QJsonObject object = sourceObject;
+        Entry e = entryFromObject(object);
+        if (usedOrders.contains(e.sortOrder)) {
+            do { ++maxOrder; } while (usedOrders.contains(maxOrder));
+            e.sortOrder = maxOrder;
+            object.insert(QStringLiteral("sort_order"), static_cast<double>(maxOrder));
+        } else {
+            maxOrder = qMax(maxOrder, e.sortOrder);
+        }
+        usedOrders.insert(e.sortOrder);
+
+        QSqlQuery insert(m_database);
+        insert.prepare(QStringLiteral("INSERT INTO entries(id,text,kind,status,priority,inspiration,created_at,created_local_date,updated_at,scheduled_date,scheduled_month,collection,sort_order) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)"));
+        insert.addBindValue(e.id);
+        insert.addBindValue(e.text);
+        insert.addBindValue(static_cast<int>(e.kind));
+        insert.addBindValue(static_cast<int>(e.status));
+        insert.addBindValue(e.priority);
+        insert.addBindValue(e.inspiration);
+        insert.addBindValue(e.createdAt);
+        insert.addBindValue(e.createdLocalDate.toString(Qt::ISODate));
+        insert.addBindValue(e.updatedAt);
+        insert.addBindValue(e.scheduledDate.isEmpty() ? QVariant() : QVariant(e.scheduledDate));
+        insert.addBindValue(e.scheduledMonth.isEmpty() ? QVariant() : QVariant(e.scheduledMonth));
+        insert.addBindValue(e.collection.isEmpty() ? QVariant() : QVariant(e.collection));
+        insert.addBindValue(e.sortOrder);
+        if (!insert.exec()) {
+            m_error = insert.lastError().text();
+            return fail();
+        }
+        existingEntries.insert(id, object);
+    }
+
+    for (const QJsonObject &object : uniqueHistory) {
+        const QString id = object.value(QStringLiteral("id")).toString();
+        const QString entryId = object.value(QStringLiteral("entry_id")).toString();
+        if (!existingEntries.contains(entryId)) {
+            m_error = QStringLiteral("Histórico referencia Entry inexistente: %1").arg(entryId);
+            return fail();
+        }
+        QSqlQuery existingHistory(m_database);
+        existingHistory.prepare(QStringLiteral("SELECT entry_id,action,before_json,after_json,occurred_at FROM entry_history WHERE id=?"));
+        existingHistory.addBindValue(id);
+        if (!existingHistory.exec()) {
+            m_error = existingHistory.lastError().text();
+            return fail();
+        }
+        const QString before = object.value(QStringLiteral("before")).isNull()
+            ? QString() : compactJson(object.value(QStringLiteral("before")).toObject());
+        const QString after = object.value(QStringLiteral("after")).isNull()
+            ? QString() : compactJson(object.value(QStringLiteral("after")).toObject());
+        if (existingHistory.next()) {
+            const bool same = existingHistory.value(0).toString() == entryId
+                && existingHistory.value(1).toString() == object.value(QStringLiteral("action")).toString()
+                && existingHistory.value(2).toString() == before
+                && existingHistory.value(3).toString() == after
+                && existingHistory.value(4).toLongLong() == object.value(QStringLiteral("occurred_at")).toVariant().toLongLong();
+            if (!same) {
+                m_error = QStringLiteral("Conflito no ID de histórico %1.").arg(id);
+                return fail();
+            }
+            continue;
+        }
+
+        QSqlQuery insertHistory(m_database);
+        insertHistory.prepare(QStringLiteral("INSERT INTO entry_history(id,entry_id,action,before_json,after_json,occurred_at) VALUES(?,?,?,?,?,?)"));
+        insertHistory.addBindValue(id);
+        insertHistory.addBindValue(entryId);
+        insertHistory.addBindValue(object.value(QStringLiteral("action")).toString());
+        insertHistory.addBindValue(before.isEmpty() ? QVariant() : QVariant(before));
+        insertHistory.addBindValue(after.isEmpty() ? QVariant() : QVariant(after));
+        insertHistory.addBindValue(object.value(QStringLiteral("occurred_at")).toVariant().toLongLong());
+        if (!insertHistory.exec()) {
+            m_error = insertHistory.lastError().text();
+            return fail();
+        }
+    }
+
+    if (!m_database.commit()) {
+        m_error = m_database.lastError().text();
+        return false;
+    }
+    return true;
 }
