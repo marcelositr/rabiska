@@ -22,6 +22,7 @@ public:
     bool undo();
     QVariantList entriesForDate(const QDate &date, bool includeDiscarded = false) const;
     QVariantList entriesForMonth(const QDate &month, bool includeDiscarded = false) const;
+    QVariantList migrationGhostsForMonth(const QDate &month) const;
     QVariantList futureEntries(const QDate &currentDate) const;
     QVariantList searchEntries(const QString &term) const;
     QVariantList entriesForCollection(const QString &collection) const;
