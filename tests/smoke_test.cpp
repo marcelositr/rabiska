@@ -352,6 +352,107 @@ private slots:
             QCOMPARE(target.allEntries().first().text, QStringLiteral("versao diferente"));
         }
     }
+
+    void monthlyViewUsesActiveLocation()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("monthly.sqlite")));
+        Entry local = Entry::create(QStringLiteral("capturado neste mês"));
+        QVERIFY(repository.add(local));
+
+        Entry moved = Entry::create(QStringLiteral("destinado a outro mês"));
+        const QString targetMonth = QDate::currentDate().addMonths(2).toString(QStringLiteral("yyyy-MM"));
+        moved.scheduledMonth = targetMonth;
+        QVERIFY(repository.add(moved));
+
+        const QVariantList current = repository.entriesForMonth(QDate::currentDate());
+        QCOMPARE(current.size(), 1);
+        QCOMPARE(current.first().toMap().value(QStringLiteral("id")).toString(), local.id);
+
+        const QDate targetDate = QDate::fromString(targetMonth + QStringLiteral("-01"), Qt::ISODate);
+        const QVariantList futureMonth = repository.entriesForMonth(targetDate);
+        QCOMPARE(futureMonth.size(), 1);
+        QCOMPARE(futureMonth.first().toMap().value(QStringLiteral("id")).toString(), moved.id);
+    }
+
+    void futureViewOnlyIncludesLaterMonths()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("future.sqlite")));
+        Entry tomorrow = Entry::create(QStringLiteral("amanhã"));
+        tomorrow.scheduledDate = QDate::currentDate().addDays(1).toString(Qt::ISODate);
+        QVERIFY(repository.add(tomorrow));
+
+        Entry nextMonth = Entry::create(QStringLiteral("mês seguinte"));
+        nextMonth.scheduledMonth = QDate::currentDate().addMonths(1).toString(QStringLiteral("yyyy-MM"));
+        QVERIFY(repository.add(nextMonth));
+
+        const QVariantList future = repository.futureEntries(QDate::currentDate());
+        QCOMPARE(future.size(), 1);
+        QCOMPARE(future.first().toMap().value(QStringLiteral("id")).toString(), nextMonth.id);
+    }
+
+    void indexListsMonthsAndCollections()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("index.sqlite")));
+        Entry entry = Entry::create(QStringLiteral("antena"));
+        entry.collection = QStringLiteral("radio");
+        QVERIFY(repository.add(entry));
+
+        const QVariantList items = repository.indexItems();
+        QCOMPARE(items.size(), 2);
+        bool foundMonth = false;
+        bool foundCollection = false;
+        for (const QVariant &value : items) {
+            const QVariantMap item = value.toMap();
+            foundMonth |= item.value(QStringLiteral("type")).toString() == QStringLiteral("month")
+                && item.value(QStringLiteral("name")).toString() == QDate::currentDate().toString(QStringLiteral("yyyy-MM"));
+            foundCollection |= item.value(QStringLiteral("type")).toString() == QStringLiteral("collection")
+                && item.value(QStringLiteral("name")).toString() == QStringLiteral("radio");
+        }
+        QVERIFY(foundMonth);
+        QVERIFY(foundCollection);
+    }
+
+    void searchMatchesTextAndCollection()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("search.sqlite")));
+        Entry textMatch = Entry::create(QStringLiteral("configurar antena"));
+        QVERIFY(repository.add(textMatch));
+        Entry collectionMatch = Entry::create(QStringLiteral("anotar leitura"));
+        collectionMatch.collection = QStringLiteral("Radio");
+        QVERIFY(repository.add(collectionMatch));
+        Entry discarded = Entry::create(QStringLiteral("antena descartada"));
+        QVERIFY(repository.add(discarded));
+        QVERIFY(repository.setStatus(discarded.id, EntryStatus::Discarded));
+
+        const QVariantList textResults = repository.searchEntries(QStringLiteral("ANTENA"));
+        QCOMPARE(textResults.size(), 1);
+        QCOMPARE(textResults.first().toMap().value(QStringLiteral("id")).toString(), textMatch.id);
+
+        const QVariantList collectionResults = repository.searchEntries(QStringLiteral("radio"));
+        QCOMPARE(collectionResults.size(), 1);
+        QCOMPARE(collectionResults.first().toMap().value(QStringLiteral("id")).toString(), collectionMatch.id);
+    }
+
+    void collectionQueryIsExactAndCaseInsensitive()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("collection.sqlite")));
+        Entry first = Entry::create(QStringLiteral("primeira"));
+        first.collection = QStringLiteral("Radio");
+        QVERIFY(repository.add(first));
+        Entry second = Entry::create(QStringLiteral("segunda"));
+        second.collection = QStringLiteral("Radioamador");
+        QVERIFY(repository.add(second));
+
+        const QVariantList results = repository.entriesForCollection(QStringLiteral("radio"));
+        QCOMPARE(results.size(), 1);
+        QCOMPARE(results.first().toMap().value(QStringLiteral("id")).toString(), first.id);
+    }
+
 };
 
 QTEST_GUILESS_MAIN(RabiskaTest)
