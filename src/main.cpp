@@ -1,3 +1,5 @@
+#include "CaptureController.h"
+
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QUrl>
@@ -9,7 +11,9 @@ int main(int argc, char *argv[])
     QGuiApplication::setOrganizationName(QStringLiteral("Rabiska"));
     QGuiApplication::setApplicationName(QStringLiteral("Rabiska"));
 
+    CaptureController controller;
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("captureController"), &controller);
     QObject::connect(
         &engine,
         &QQmlApplicationEngine::objectCreationFailed,
