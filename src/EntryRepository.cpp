@@ -422,7 +422,7 @@ QVariantMap entryVariant(const Entry &e, bool overdue = false)
 
 QVariantList EntryRepository::entriesForMonth(const QDate &monthDate, bool includeDiscarded) const
 {
-    QVariantList result;
+    QList<Entry> matches;
     const QString month = monthDate.toString(QStringLiteral("yyyy-MM"));
     for (const Entry &entry : allEntries()) {
         if (entry.status == EntryStatus::Discarded && !includeDiscarded)
@@ -433,8 +433,17 @@ QVariantList EntryRepository::entriesForMonth(const QDate &monthDate, bool inclu
                 ? entry.scheduledMonth
                 : entry.createdLocalDate.toString(QStringLiteral("yyyy-MM"));
         if (activeMonth == month)
-            result.append(entryVariant(entry));
+            matches.append(entry);
     }
+    std::stable_sort(matches.begin(), matches.end(), [](const Entry &left, const Entry &right) {
+        if (left.activeDate() != right.activeDate())
+            return left.activeDate() < right.activeDate();
+        return left.sortOrder < right.sortOrder;
+    });
+
+    QVariantList result;
+    for (const Entry &entry : matches)
+        result.append(entryVariant(entry));
     return result;
 }
 
