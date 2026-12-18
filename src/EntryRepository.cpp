@@ -399,6 +399,112 @@ QVariantList EntryRepository::entriesForDate(const QDate &date, bool includeDisc
     return todayEntries;
 }
 
+
+namespace {
+QVariantMap entryVariant(const Entry &e, bool overdue = false)
+{
+    return {
+        {QStringLiteral("id"), e.id},
+        {QStringLiteral("text"), e.text},
+        {QStringLiteral("kind"), static_cast<int>(e.kind)},
+        {QStringLiteral("status"), static_cast<int>(e.status)},
+        {QStringLiteral("priority"), e.priority},
+        {QStringLiteral("inspiration"), e.inspiration},
+        {QStringLiteral("collection"), e.collection},
+        {QStringLiteral("scheduled_date"), e.scheduledDate},
+        {QStringLiteral("scheduled_month"), e.scheduledMonth},
+        {QStringLiteral("created_local_date"), e.createdLocalDate.toString(Qt::ISODate)},
+        {QStringLiteral("active_date"), e.activeDate()},
+        {QStringLiteral("overdue"), overdue}
+    };
+}
+}
+
+QVariantList EntryRepository::entriesForMonth(const QDate &monthDate, bool includeDiscarded) const
+{
+    QVariantList result;
+    const QString month = monthDate.toString(QStringLiteral("yyyy-MM"));
+    for (const Entry &entry : allEntries()) {
+        if (entry.status == EntryStatus::Discarded && !includeDiscarded)
+            continue;
+        const QString activeMonth = !entry.scheduledDate.isEmpty()
+            ? entry.scheduledDate.left(7)
+            : !entry.scheduledMonth.isEmpty()
+                ? entry.scheduledMonth
+                : entry.createdLocalDate.toString(QStringLiteral("yyyy-MM"));
+        if (activeMonth == month)
+            result.append(entryVariant(entry));
+    }
+    return result;
+}
+
+QVariantList EntryRepository::futureEntries(const QDate &currentDate) const
+{
+    QVariantList result;
+    const QString currentMonth = currentDate.toString(QStringLiteral("yyyy-MM"));
+    for (const Entry &entry : allEntries()) {
+        if (entry.status == EntryStatus::Discarded)
+            continue;
+        const QString destinationMonth = !entry.scheduledDate.isEmpty()
+            ? entry.scheduledDate.left(7) : entry.scheduledMonth;
+        if (!destinationMonth.isEmpty() && destinationMonth > currentMonth)
+            result.append(entryVariant(entry));
+    }
+    return result;
+}
+
+QVariantList EntryRepository::searchEntries(const QString &term) const
+{
+    QVariantList result;
+    const QString needle = term.trimmed();
+    if (needle.isEmpty())
+        return result;
+    for (const Entry &entry : allEntries()) {
+        if (entry.status == EntryStatus::Discarded)
+            continue;
+        if (entry.text.contains(needle, Qt::CaseInsensitive)
+            || entry.collection.contains(needle, Qt::CaseInsensitive))
+            result.append(entryVariant(entry));
+    }
+    return result;
+}
+
+QVariantList EntryRepository::indexItems() const
+{
+    QMap<QString, int> months;
+    QMap<QString, int> collections;
+    for (const Entry &entry : allEntries()) {
+        if (entry.status == EntryStatus::Discarded)
+            continue;
+        const QString month = !entry.scheduledDate.isEmpty()
+            ? entry.scheduledDate.left(7)
+            : !entry.scheduledMonth.isEmpty()
+                ? entry.scheduledMonth
+                : entry.createdLocalDate.toString(QStringLiteral("yyyy-MM"));
+        if (!month.isEmpty())
+            months[month] += 1;
+        if (!entry.collection.isEmpty())
+            collections[entry.collection] += 1;
+    }
+
+    QVariantList result;
+    for (auto it = months.cbegin(); it != months.cend(); ++it) {
+        result.append(QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("month")},
+            {QStringLiteral("name"), it.key()},
+            {QStringLiteral("count"), it.value()}
+        });
+    }
+    for (auto it = collections.cbegin(); it != collections.cend(); ++it) {
+        result.append(QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("collection")},
+            {QStringLiteral("name"), it.key()},
+            {QStringLiteral("count"), it.value()}
+        });
+    }
+    return result;
+}
+
 bool EntryRepository::undo()
 {
     m_error.clear();
