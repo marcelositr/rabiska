@@ -128,6 +128,60 @@ ApplicationWindow {
             onTextEdited: captureController.setSearchTerm(text)
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            visible: captureController.view === "monthly"
+            Repeater {
+                model: [qsTr("Seg"), qsTr("Ter"), qsTr("Qua"), qsTr("Qui"), qsTr("Sex"), qsTr("Sáb"), qsTr("Dom")]
+                delegate: Label {
+                    required property string modelData
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: modelData
+                    opacity: 0.6
+                    font.pixelSize: 11
+                }
+            }
+        }
+
+        GridView {
+            id: calendarGrid
+            Layout.fillWidth: true
+            Layout.preferredHeight: 204
+            visible: captureController.view === "monthly"
+            interactive: false
+            clip: true
+            cellWidth: width / 7
+            cellHeight: 34
+            model: captureController.monthCalendar
+
+            delegate: Rectangle {
+                required property var modelData
+                width: calendarGrid.cellWidth - 2
+                height: calendarGrid.cellHeight - 2
+                radius: 4
+                color: modelData.today ? "#e8f0fe" : "transparent"
+                border.width: modelData.today ? 1 : 0
+                border.color: "#8aa7d8"
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.margins: 5
+                    text: modelData.day
+                    font.pixelSize: 11
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 5
+                    text: modelData.count > 0 ? "• " + modelData.count : ""
+                    font.pixelSize: 10
+                    opacity: 0.65
+                }
+            }
+        }
+
         ListView {
             id: indexList
             Layout.fillWidth: true
