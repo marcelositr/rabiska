@@ -415,6 +415,7 @@ QVariantMap entryVariant(const Entry &e, bool overdue = false)
         {QStringLiteral("scheduled_month"), e.scheduledMonth},
         {QStringLiteral("created_local_date"), e.createdLocalDate.toString(Qt::ISODate)},
         {QStringLiteral("active_date"), e.activeDate()},
+        {QStringLiteral("calendar_date"), e.scheduledMonth.isEmpty() ? e.activeDate() : QString()},
         {QStringLiteral("overdue"), overdue}
     };
 }
@@ -470,11 +471,13 @@ QVariantList EntryRepository::migrationGhostsForMonth(const QDate &monthDate) co
         const QString oldLocation = !oldDate.isEmpty() ? oldDate
             : !oldMonth.isEmpty() ? oldMonth
             : before.value(QStringLiteral("created_local_date")).toString();
+        const QString oldActiveDate = !oldDate.isEmpty() ? oldDate
+            : !oldMonth.isEmpty() ? oldMonth + QStringLiteral("-01") : oldLocation;
         if (oldLocation.left(7) != month || !entriesById.contains(entryId))
             continue;
 
         const Entry current = entriesById.value(entryId);
-        if (current.status == EntryStatus::Discarded || current.activeDate() == oldLocation)
+        if (current.status == EntryStatus::Discarded || current.activeDate() == oldActiveDate)
             continue;
 
         const QString key = entryId + QLatin1Char('|') + oldLocation;
