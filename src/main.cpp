@@ -3,6 +3,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QTimer>
 #include <QUrl>
 #include <QtGlobal>
 
@@ -27,6 +28,9 @@ int main(int argc, char *argv[])
 #else
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Rabiska/qml/Main.qml")));
 #endif
+
+    if (qEnvironmentVariableIsSet("RABISKA_CI_SMOKE"))
+        QTimer::singleShot(300, &app, &QCoreApplication::quit);
 
     return app.exec();
 }

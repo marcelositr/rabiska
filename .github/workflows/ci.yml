@@ -54,3 +54,6 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+      - name: Smoke test QML startup
+        run: QT_QPA_PLATFORM=offscreen RABISKA_CI_SMOKE=1 ./build/rabiska
