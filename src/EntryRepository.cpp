@@ -469,6 +469,17 @@ QVariantList EntryRepository::searchEntries(const QString &term) const
     return result;
 }
 
+
+QVariantList EntryRepository::entriesForCollection(const QString &collection) const
+{
+    QVariantList result;
+    for (const Entry &entry : allEntries()) {
+        if (entry.status != EntryStatus::Discarded && entry.collection.compare(collection, Qt::CaseInsensitive) == 0)
+            result.append(entryVariant(entry));
+    }
+    return result;
+}
+
 QVariantList EntryRepository::indexItems() const
 {
     QMap<QString, int> months;
