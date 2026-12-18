@@ -458,15 +458,16 @@ private slots:
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("monthly-order.sqlite")));
-        const QDate month = QDate::currentDate().addMonths(1);
+        const QDate currentMonth = QDate::currentDate().addMonths(1);
+        const QDate monthStart(currentMonth.year(), currentMonth.month(), 1);
         Entry later = Entry::create(QStringLiteral("mais tarde"));
-        later.scheduledDate = month.addDays(19).toString(Qt::ISODate);
+        later.scheduledDate = monthStart.addDays(19).toString(Qt::ISODate);
         QVERIFY(repository.add(later));
         Entry earlier = Entry::create(QStringLiteral("mais cedo"));
-        earlier.scheduledDate = month.addDays(4).toString(Qt::ISODate);
+        earlier.scheduledDate = monthStart.addDays(4).toString(Qt::ISODate);
         QVERIFY(repository.add(earlier));
 
-        const QVariantList entries = repository.entriesForMonth(month);
+        const QVariantList entries = repository.entriesForMonth(monthStart);
         QCOMPARE(entries.size(), 2);
         QCOMPARE(entries.at(0).toMap().value(QStringLiteral("id")).toString(), earlier.id);
         QCOMPARE(entries.at(1).toMap().value(QStringLiteral("id")).toString(), later.id);
