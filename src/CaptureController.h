@@ -29,6 +29,7 @@ public:
     Q_INVOKABLE void previousMonth();
     Q_INVOKABLE void nextMonth();
     Q_INVOKABLE void openMonth(const QString &month);
+    Q_INVOKABLE void openEntry(const QString &id);
     Q_INVOKABLE void openCollection(const QString &collection);
     Q_INVOKABLE void setSearchTerm(const QString &term);
     Q_INVOKABLE void toggleDiscarded();
