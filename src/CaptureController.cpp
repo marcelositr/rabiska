@@ -19,12 +19,84 @@ CaptureController::CaptureController(QObject *parent)
 
 QVariantList CaptureController::entries() const
 {
+    if (m_view == QStringLiteral("monthly"))
+        return m_repository.entriesForMonth(m_month, m_showDiscarded);
+    if (m_view == QStringLiteral("future"))
+        return m_repository.futureEntries(QDate::currentDate());
+    if (m_view == QStringLiteral("search"))
+        return m_repository.searchEntries(m_searchTerm);
+    if (m_view == QStringLiteral("collection"))
+        return m_repository.entriesForCollection(m_collection);
+    if (m_view == QStringLiteral("index"))
+        return {};
     return m_repository.entriesForDate(QDate::currentDate(), m_showDiscarded);
 }
 
-QString CaptureController::error() const { return m_error; }
+QVariantList CaptureController::indexItems() const
+{
+    return m_repository.indexItems();
+}
 
+QString CaptureController::error() const { return m_error; }
+QString CaptureController::view() const { return m_view; }
+QString CaptureController::monthLabel() const { return m_month.toString(QStringLiteral("MMMM yyyy")); }
+QString CaptureController::searchTerm() const { return m_searchTerm; }
 bool CaptureController::showingDiscarded() const { return m_showDiscarded; }
+
+void CaptureController::navigate(const QString &destination)
+{
+    static const QStringList validViews = {
+        QStringLiteral("daily"), QStringLiteral("monthly"), QStringLiteral("future"),
+        QStringLiteral("index"), QStringLiteral("search")
+    };
+    if (!validViews.contains(destination))
+        return;
+    m_view = destination;
+    m_showDiscarded = false;
+    emit entriesChanged();
+}
+
+void CaptureController::previousMonth()
+{
+    m_month = m_month.addMonths(-1);
+    m_view = QStringLiteral("monthly");
+    emit entriesChanged();
+}
+
+void CaptureController::nextMonth()
+{
+    m_month = m_month.addMonths(1);
+    m_view = QStringLiteral("monthly");
+    emit entriesChanged();
+}
+
+void CaptureController::openMonth(const QString &month)
+{
+    const QDate parsed = QDate::fromString(month + QStringLiteral("-01"), Qt::ISODate);
+    if (!parsed.isValid())
+        return;
+    m_month = parsed;
+    m_view = QStringLiteral("monthly");
+    m_showDiscarded = false;
+    emit entriesChanged();
+}
+
+void CaptureController::openCollection(const QString &collection)
+{
+    if (collection.trimmed().isEmpty())
+        return;
+    m_collection = collection;
+    m_view = QStringLiteral("collection");
+    m_showDiscarded = false;
+    emit entriesChanged();
+}
+
+void CaptureController::setSearchTerm(const QString &term)
+{
+    m_searchTerm = term;
+    m_view = QStringLiteral("search");
+    emit entriesChanged();
+}
 
 void CaptureController::toggleDiscarded()
 {
