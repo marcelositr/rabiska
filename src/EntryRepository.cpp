@@ -186,7 +186,6 @@ bool EntryRepository::add(const Entry &entry)
     m_error.clear();
     if (!m_database.transaction()) {
         m_error = m_database.lastError().text();
-        m_error = m_database.lastError().text();
         return false;
     }
     QSqlQuery orderQuery(m_database);
@@ -256,6 +255,7 @@ bool EntryRepository::update(const Entry &entry, const QString &action)
     }
     if (!m_database.commit()) {
         m_error = m_database.lastError().text();
+        m_database.rollback();
         return false;
     }
     m_undoStack.append(m_lastHistoryId);
@@ -444,7 +444,12 @@ bool EntryRepository::undo()
         m_database.rollback();
         return false;
     }
-    return m_database.commit();
+    if (!m_database.commit()) {
+        m_error = m_database.lastError().text();
+        m_database.rollback();
+        return false;
+    }
+    return true;
 }
 
 bool EntryRepository::exportMarkdown(const QString &path) const
