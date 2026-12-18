@@ -17,7 +17,7 @@ Por dentro, existe um único registro, o `Entry`. Daily, Monthly, Future e Index
 
 ## Estado
 
-A Fatia 1 está preservada no branch `work/phase-1`. A Fatia 2 está em desenvolvimento isolado no branch `work/phase-2`, partindo do mesmo commit validado da Fatia 1.
+A Fatia 1 está preservada no branch `work/phase-1`. A Fatia 2 está em revisão final no branch `work/phase-2`, partindo do mesmo commit validado da Fatia 1. A conclusão depende da validação funcional e da CI no commit final.
 
 A Fatia 2 acrescenta Monthly, Future, Index e busca textual simples como consultas sobre os mesmos registros SQLite. Coleções são descobertas automaticamente e podem ser abertas pelo Index ou encontradas pela busca. Não há cópias de registros nem uma camada de cadastro de coleções.
 
