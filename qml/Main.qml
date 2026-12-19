@@ -99,14 +99,12 @@ ApplicationWindow {
     }
 
     function focusActiveEntryEditor() {
-        if (!activeEntryEditor || !activeEntryEditor.visible)
+        const row = entryList.itemAtIndex(0)
+        if (!row || !row.editor || !row.editor.visible)
             return false
-        const editor = activeEntryEditor
-        Qt.callLater(function() {
-            if (window.activeEntryEditor === editor && editor.visible)
-                editor.forceActiveFocus()
-        })
-        return true
+        activeEntryEditor = row.editor
+        row.editor.forceActiveFocus()
+        return row.editor.activeFocus
     }
 
     Connections {
@@ -774,6 +772,7 @@ ApplicationWindow {
                     delegate: Item {
                         id: entryRow
                         required property var modelData
+                        property var editor: rowEditor
                         width: entryList.width
                         height: modelData.is_ghost === true ? theme.ghostLineHeight : Math.max(theme.lineHeight, rowEditor.contentHeight + 8)
 
@@ -867,11 +866,6 @@ ApplicationWindow {
                             TextArea {
                                 id: rowEditor
                                 objectName: "rowEditor"
-                                Component.onCompleted: window.activeEntryEditor = rowEditor
-                                Component.onDestruction: {
-                                    if (window.activeEntryEditor === rowEditor)
-                                        window.activeEntryEditor = null
-                                }
                                 Layout.fillWidth: true
                                 Layout.minimumHeight: theme.lineHeight - 8
                                 Layout.preferredHeight: Math.max(theme.lineHeight - 8, contentHeight + topPadding + bottomPadding)

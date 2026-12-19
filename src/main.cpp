@@ -61,7 +61,8 @@ protected:
         const auto *keyEvent = static_cast<QKeyEvent *>(event);
         if (keyEvent->key() != Qt::Key_Z
             || keyEvent->modifiers() != Qt::ControlModifier
-            || keyEvent->isAutoRepeat()) {
+            || keyEvent->isAutoRepeat()
+            || QGuiApplication::modalWindow()) {
             return false;
         }
 
@@ -452,17 +453,16 @@ int main(int argc, char *argv[])
                 return;
 
             case 15: {
-                rowEditor = rootObject->property("activeEntryEditor").value<QObject *>();
-                if (!rowEditor)
-                    return;
                 bool focusRequested = false;
                 if (!QMetaObject::invokeMethod(rootObject, "focusActiveEntryEditor",
                                                Qt::DirectConnection,
-                                               Q_RETURN_ARG(bool, focusRequested))
-                    || !focusRequested) {
-                    failSmoke(QStringLiteral("o editor de linha não está visível para receber foco."));
+                                               Q_RETURN_ARG(bool, focusRequested)))
                     return;
-                }
+                if (!focusRequested)
+                    return;
+                rowEditor = rootObject->property("activeEntryEditor").value<QObject *>();
+                if (!rowEditor || !rowEditor->property("activeFocus").toBool())
+                    return;
                 state = 12;
                 return;
             }

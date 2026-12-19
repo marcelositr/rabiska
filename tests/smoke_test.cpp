@@ -1882,16 +1882,16 @@ private slots:
             timer.start();
             for (int i = 0; i < repetitions; ++i)
                 operation();
-            return timer.elapsed();
+            return timer.nsecsElapsed() / 1000;
         };
 
-        const qint64 dailyMs = measure([&] {
+        const qint64 dailyUs = measure([&] {
             QCOMPARE(controller.entries().size(), 1600);
         });
 
         controller.navigate(QStringLiteral("future"));
         QCOMPARE(controller.entries().size(), 400);
-        const qint64 futureMs = measure([&] {
+        const qint64 futureUs = measure([&] {
             QCOMPARE(controller.entries().size(), 400);
         });
 
@@ -1905,14 +1905,14 @@ private slots:
                 marchCount = cell.value(QStringLiteral("count")).toInt();
         }
         QCOMPARE(marchCount, 1600);
-        const qint64 monthlyMs = measure([&] {
+        const qint64 monthlyUs = measure([&] {
             QCOMPARE(controller.entries().size(), 1600);
             QCOMPARE(controller.monthCalendar().size(), 42);
         });
 
         controller.navigate(QStringLiteral("index"));
         QCOMPARE(controller.indexItems().size(), 3);
-        const qint64 indexMs = measure([&] {
+        const qint64 indexUs = measure([&] {
             QCOMPARE(controller.indexItems().size(), 3);
         });
 
@@ -1932,16 +1932,16 @@ private slots:
 
         qInfo().noquote()
             << QStringLiteral("[scale smoke 2000] cache aquecido, %1 leituras por visão: "
-                              "Hoje=%2ms, Futuro=%3ms, Mês(lista+calendário)=%4ms, "
-                              "Índice=%5ms; Busca(1 consulta com debounce)=%6ms; "
+                              "Hoje=%2us, Futuro=%3us, Mês(lista+calendário)=%4us, "
+                              "Índice=%5us; Busca(1 consulta com debounce)=%6ms; "
                               "captura=%7ms. QML/delegates/renderização não incluídos.")
-                   .arg(repetitions).arg(dailyMs).arg(futureMs).arg(monthlyMs)
-                   .arg(indexMs).arg(searchMs).arg(captureMs);
+                   .arg(repetitions).arg(dailyUs).arg(futureUs).arg(monthlyUs)
+                   .arg(indexUs).arg(searchMs).arg(captureMs);
 
-        QVERIFY(dailyMs >= 0);
-        QVERIFY(futureMs >= 0);
-        QVERIFY(monthlyMs >= 0);
-        QVERIFY(indexMs >= 0);
+        QVERIFY(dailyUs >= 0);
+        QVERIFY(futureUs >= 0);
+        QVERIFY(monthlyUs >= 0);
+        QVERIFY(indexUs >= 0);
         QVERIFY(searchMs >= 160);
         QVERIFY(captureMs >= 0);
     }
