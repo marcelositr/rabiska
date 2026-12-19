@@ -658,8 +658,15 @@ private slots:
         QVERIFY2(second.toggleCompletion(entry.id), qPrintable(second.errorString()));
         QCOMPARE(first.allEntries().first().status, EntryStatus::Open);
         QCOMPARE(first.historyCount(), 3);
-        QVERIFY(first.undo());
+        QVERIFY(!first.undo());
+        QVERIFY(first.errorString().contains(QStringLiteral("Desfazer recusado")));
+        QCOMPARE(first.allEntries().first().status, EntryStatus::Open);
+
+        QVERIFY2(second.undo(), qPrintable(second.errorString()));
         QCOMPARE(first.allEntries().first().status, EntryStatus::Done);
+        QVERIFY2(first.undo(), qPrintable(first.errorString()));
+        QCOMPARE(first.allEntries().first().status, EntryStatus::Open);
+        QCOMPARE(first.historyCount(), 5);
     }
 
     void concurrentStaleEditIsRejectedAndHistoryBeforeIsCoherent()
