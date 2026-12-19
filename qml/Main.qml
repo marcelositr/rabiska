@@ -502,16 +502,24 @@ ApplicationWindow {
                             spacing: 7
                             visible: modelData.is_ghost !== true
 
-                            Label {
+                            ToolButton {
                                 Layout.preferredWidth: captureController.view === "monthly" ? 108 : 48
                                 text: captureController.view === "monthly"
-                                      ? (modelData.active_date || "") + "\n" + (modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
-                                      : (modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
-                                color: modelData.status === 1 ? theme.secondaryInk : theme.pen
+                                      ? (modelData.active_date || "") + "\n" + (modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
+                                      : (modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
+                                enabled: modelData.status !== 2
+                                onClicked: captureController.complete(modelData.id)
+                                palette.buttonText: modelData.status === 1 ? theme.secondaryInk : theme.pen
                                 font.family: "monospace"
                                 font.pixelSize: captureController.view === "monthly" ? 9 : 14
-                                horizontalAlignment: Text.AlignRight
-                                verticalAlignment: Text.AlignVCenter
+                                background: Item {}
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: parent.palette.buttonText
+                                    font: parent.font
+                                    horizontalAlignment: Text.AlignRight
+                                    verticalAlignment: Text.AlignVCenter
+                                }
                             }
 
                             Label {
