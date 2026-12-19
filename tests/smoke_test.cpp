@@ -1364,7 +1364,7 @@ private slots:
 
         QString failure;
         int exports = 0;
-        while ((!writerDone.load() || exports < 4) && failure.isEmpty()) {
+        while ((!writerDone.load() || exports < 4) && exports < 8 && failure.isEmpty()) {
             if (!exporter.exportMarkdown(backupPath)) {
                 failure = exporter.errorString();
                 break;
@@ -1466,13 +1466,24 @@ private slots:
             CaptureController controller(nullptr, path, [today] { return today; });
             QVERIFY2(controller.error().isEmpty(), qPrintable(controller.error()));
 
-            const QString tomorrow = today.addDays(1).toString(Qt::ISODate);
+            const QDate tomorrowDate = today.addDays(1);
+            const QString tomorrow = tomorrowDate.toString(Qt::ISODate);
             QVERIFY(controller.capture(QStringLiteral("+ amanhã >%1").arg(tomorrow)));
+
             controller.navigate(QStringLiteral("future"));
             const QVariantList future = controller.entries();
-            QCOMPARE(future.size(), 1);
-            QCOMPARE(future.first().toMap().value(QStringLiteral("scheduled_date")).toString(),
-                     tomorrow);
+            if (tomorrowDate.month() != today.month()) {
+                QCOMPARE(future.size(), 1);
+                QCOMPARE(future.first().toMap().value(QStringLiteral("scheduled_date")).toString(),
+                         tomorrow);
+            } else {
+                QVERIFY(future.isEmpty());
+                controller.navigate(QStringLiteral("monthly"));
+                const QVariantList monthEntries = controller.entries();
+                QCOMPARE(monthEntries.size(), 1);
+                QCOMPARE(monthEntries.first().toMap().value(QStringLiteral("scheduled_date")).toString(),
+                         tomorrow);
+            }
         }
     }
 

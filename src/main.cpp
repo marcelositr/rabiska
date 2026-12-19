@@ -16,17 +16,18 @@
 #include <QStringList>
 #include <cstdio>
 #include <memory>
+#include <atomic>
 
 #include <QObject>
 #include <QString>
 
 namespace {
-bool smokeFailureSeen = false;
+std::atomic_bool smokeFailureSeen{false};
 
 void smokeMessageHandler(QtMsgType type, const QMessageLogContext &, const QString &message)
 {
     if (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg)
-        smokeFailureSeen = true;
+        smokeFailureSeen.store(true);
 
     const char *label = type == QtWarningMsg ? "WARNING"
         : type == QtCriticalMsg ? "CRITICAL"
@@ -160,7 +161,7 @@ int main(int argc, char *argv[])
         };
 
         QObject::connect(&smokePoller, &QTimer::timeout, &app, [&] {
-            if (smokeFailureSeen) {
+            if (smokeFailureSeen.load()) {
                 failSmoke(QStringLiteral("Qt emitiu QtWarningMsg ou QtCriticalMsg."));
                 return;
             }
