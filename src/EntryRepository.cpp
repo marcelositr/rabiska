@@ -2,6 +2,8 @@
 
 #include <QDateTime>
 #include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -96,24 +98,63 @@ bool validEntryObject(const QJsonObject &o)
     return true;
 }
 
-QList<QJsonObject> readBlocks(const QString &section, const QString &marker, bool *ok)
+bool readBlocks(const QString &section, const QString &marker,
+                QList<QJsonObject> *result, QString *error)
 {
-    QList<QJsonObject> result;
-    const QRegularExpression expression(
-        QStringLiteral("<!-- %1 -->\\s*```yaml\\s*\\n(.*?)\\n```")
-            .arg(QRegularExpression::escape(marker)),
-        QRegularExpression::DotMatchesEverythingOption);
-    auto it = expression.globalMatch(section);
-    while (it.hasNext()) {
-        const auto match = it.next();
-        const QJsonDocument document = QJsonDocument::fromJson(match.captured(1).toUtf8());
-        if (!document.isObject()) {
-            *ok = false;
-            return {};
+    const QStringList lines = section.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
+    auto lineAt = [&lines](qsizetype index) {
+        QString line = lines.at(index);
+        if (line.endsWith(QLatin1Char('\r')))
+            line.chop(1);
+        return line;
+    };
+
+    qsizetype index = 0;
+    const QString openingFence = QString(3, QLatin1Char(96)) + QStringLiteral("yaml");
+    const QString closingFence = QString(3, QLatin1Char(96));
+    while (index < lines.size()) {
+        const QString line = lineAt(index);
+        if (line.trimmed().isEmpty()) {
+            ++index;
+            continue;
         }
-        result.append(document.object());
+        if (line != marker) {
+            *error = QStringLiteral("Conteúdo inesperado na seção; esperado o marcador %1.").arg(marker);
+            return false;
+        }
+
+        ++index;
+        if (index >= lines.size() || lineAt(index) != openingFence) {
+            *error = QStringLiteral("O marcador %1 não é seguido por uma fence yaml de abertura.").arg(marker);
+            return false;
+        }
+        ++index;
+
+        QStringList payloadLines;
+        while (index < lines.size() && lineAt(index) != closingFence) {
+            payloadLines.append(lineAt(index));
+            ++index;
+        }
+        if (index >= lines.size()) {
+            *error = QStringLiteral("Bloco %1 sem fence de fechamento.").arg(marker);
+            return false;
+        }
+        if (payloadLines.isEmpty() || payloadLines.join(QLatin1Char('\n')).trimmed().isEmpty()) {
+            *error = QStringLiteral("Bloco %1 vazio.").arg(marker);
+            return false;
+        }
+
+        QJsonParseError parseError;
+        const QJsonDocument document = QJsonDocument::fromJson(
+            payloadLines.join(QLatin1Char('\n')).toUtf8(), &parseError);
+        if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+            *error = QStringLiteral("JSON inválido no bloco %1: %2").arg(marker, parseError.errorString());
+            return false;
+        }
+        result->append(document.object());
+        ++index;
     }
-    return result;
+    return true;
 }
 }
 
@@ -647,43 +688,101 @@ bool EntryRepository::undo()
 
 bool EntryRepository::exportMarkdown(const QString &path) const
 {
-    const_cast<EntryRepository *>(this)->m_error.clear();
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        const_cast<EntryRepository *>(this)->m_error = file.errorString();
+    auto *self = const_cast<EntryRepository *>(this);
+    self->m_error.clear();
+
+    const QFileInfo destinationInfo(path);
+    const QFileInfo databaseInfo(m_database.databaseName());
+    const QString destinationCanonical = destinationInfo.canonicalFilePath();
+    const QString databaseCanonical = databaseInfo.canonicalFilePath();
+    const QString destinationPath = QDir::cleanPath(destinationCanonical.isEmpty()
+        ? destinationInfo.absoluteFilePath() : destinationCanonical);
+    const QString databasePath = QDir::cleanPath(databaseCanonical.isEmpty()
+        ? databaseInfo.absoluteFilePath() : databaseCanonical);
+    if (destinationPath == databasePath) {
+        self->m_error = QStringLiteral("O destino da exportação não pode ser o próprio banco de dados.");
         return false;
     }
 
     QString output = QStringLiteral("---\nformat_id: entry-stream\nformat_version: 1\nexported_at: %1\n---\n\n# Entries\n\n")
         .arg(QDateTime::currentMSecsSinceEpoch());
-    for (const Entry &entry : allEntries()) {
-        output += QStringLiteral("<!-- entry -->\n```yaml\n%1\n```\n\n")
-            .arg(compactJson(entryObject(entry)));
+
+    QSqlQuery entriesQuery(m_database);
+    if (!entriesQuery.exec(QStringLiteral(
+            "SELECT id,text,kind,status,priority,inspiration,created_at,created_local_date,updated_at,"
+            "scheduled_date,scheduled_month,collection,sort_order FROM entries ORDER BY sort_order"))) {
+        self->m_error = entriesQuery.lastError().text();
+        return false;
+    }
+    const QString yamlFence = QString(3, QLatin1Char(96)) + QStringLiteral("yaml");
+    const QString fence = QString(3, QLatin1Char(96));
+    while (entriesQuery.next()) {
+        output += QStringLiteral("<!-- entry -->\n%1\n%2\n\n")
+            .arg(yamlFence, compactJson(entryObject(readEntry(entriesQuery))), fence);
+    }
+    if (entriesQuery.lastError().isValid()) {
+        self->m_error = entriesQuery.lastError().text();
+        return false;
     }
 
     output += QStringLiteral("# History\n\n");
-    QSqlQuery query(m_database);
-    if (!query.exec(QStringLiteral("SELECT id,entry_id,action,before_json,after_json,occurred_at FROM entry_history ORDER BY occurred_at,id"))) {
-        const_cast<EntryRepository *>(this)->m_error = query.lastError().text();
+    QSqlQuery historyQuery(m_database);
+    if (!historyQuery.exec(QStringLiteral(
+            "SELECT id,entry_id,action,before_json,after_json,occurred_at "
+            "FROM entry_history ORDER BY occurred_at,id"))) {
+        self->m_error = historyQuery.lastError().text();
         return false;
     }
-    while (query.next()) {
-        QJsonObject history{
-            {QStringLiteral("id"), query.value(0).toString()},
-            {QStringLiteral("entry_id"), query.value(1).toString()},
-            {QStringLiteral("action"), query.value(2).toString()},
-            {QStringLiteral("before"), query.value(3).isNull() ? QJsonValue(QJsonValue::Null)
-                : QJsonValue(QJsonDocument::fromJson(query.value(3).toString().toUtf8()).object())},
-            {QStringLiteral("after"), query.value(4).isNull() ? QJsonValue(QJsonValue::Null)
-                : QJsonValue(QJsonDocument::fromJson(query.value(4).toString().toUtf8()).object())},
-            {QStringLiteral("occurred_at"), query.value(5).toLongLong()}
+    while (historyQuery.next()) {
+        QJsonValue beforeValue(QJsonValue::Null);
+        QJsonValue afterValue(QJsonValue::Null);
+        if (!historyQuery.value(3).isNull()) {
+            const QJsonDocument beforeDocument = QJsonDocument::fromJson(historyQuery.value(3).toString().toUtf8());
+            if (!beforeDocument.isObject()) {
+                self->m_error = QStringLiteral("Não foi possível ler um snapshot do histórico durante a exportação.");
+                return false;
+            }
+            beforeValue = beforeDocument.object();
+        }
+        if (!historyQuery.value(4).isNull()) {
+            const QJsonDocument afterDocument = QJsonDocument::fromJson(historyQuery.value(4).toString().toUtf8());
+            if (!afterDocument.isObject()) {
+                self->m_error = QStringLiteral("Não foi possível ler um snapshot do histórico durante a exportação.");
+                return false;
+            }
+            afterValue = afterDocument.object();
+        }
+        const QJsonObject history{
+            {QStringLiteral("id"), historyQuery.value(0).toString()},
+            {QStringLiteral("entry_id"), historyQuery.value(1).toString()},
+            {QStringLiteral("action"), historyQuery.value(2).toString()},
+            {QStringLiteral("before"), beforeValue},
+            {QStringLiteral("after"), afterValue},
+            {QStringLiteral("occurred_at"), historyQuery.value(5).toLongLong()}
         };
-        output += QStringLiteral("<!-- history -->\n```yaml\n%1\n```\n\n").arg(compactJson(history));
+        output += QStringLiteral("<!-- history -->\n%1\n%2\n\n")
+            .arg(yamlFence, compactJson(history), fence);
+    }
+    if (historyQuery.lastError().isValid()) {
+        self->m_error = historyQuery.lastError().text();
+        return false;
     }
 
     const QByteArray bytes = output.toUtf8();
+    QSaveFile file(path);
+    file.setDirectWriteFallback(false);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        self->m_error = file.errorString();
+        return false;
+    }
     if (file.write(bytes) != bytes.size()) {
-        const_cast<EntryRepository *>(this)->m_error = file.errorString();
+        self->m_error = file.errorString().isEmpty()
+            ? QStringLiteral("Falha ao gravar o arquivo de exportação.") : file.errorString();
+        file.cancelWriting();
+        return false;
+    }
+    if (!file.commit()) {
+        self->m_error = file.errorString();
         return false;
     }
     return true;
@@ -697,7 +796,12 @@ bool EntryRepository::importMarkdown(const QString &path)
         m_error = file.errorString();
         return false;
     }
-    const QString input = QString::fromUtf8(file.readAll());
+    const QByteArray inputBytes = file.readAll();
+    if (file.error() != QFileDevice::NoError) {
+        m_error = file.errorString();
+        return false;
+    }
+    const QString input = QString::fromUtf8(inputBytes);
     const QRegularExpression frontMatter(QStringLiteral("^---\\s*\\n([\\s\\S]*?)\\n---\\s*\\n"));
     const auto front = frontMatter.match(input);
     if (!front.hasMatch()) {
@@ -714,21 +818,34 @@ bool EntryRepository::importMarkdown(const QString &path)
         return false;
     }
 
-    const int entriesStart = input.indexOf(QStringLiteral("# Entries"));
-    const int historyStart = input.indexOf(QStringLiteral("# History"));
-    if (entriesStart < 0 || historyStart < entriesStart) {
+    const QString body = input.mid(front.capturedEnd());
+    const QRegularExpression entriesHeader(QStringLiteral("^# Entries\r?$"),
+                                           QRegularExpression::MultilineOption);
+    const QRegularExpression historyHeader(QStringLiteral("^# History\r?$"),
+                                           QRegularExpression::MultilineOption);
+    auto entriesMatches = entriesHeader.globalMatch(body);
+    auto historyMatches = historyHeader.globalMatch(body);
+    if (!entriesMatches.hasNext() || !historyMatches.hasNext()) {
         m_error = QStringLiteral("As seções Entries e History são obrigatórias.");
         return false;
     }
-    bool parseOk = true;
-    const QString entriesSection = input.mid(entriesStart, historyStart - entriesStart);
-    const QString historySection = input.mid(historyStart);
-    const QList<QJsonObject> importedEntries = readBlocks(entriesSection, QStringLiteral("entry"), &parseOk);
-    const QList<QJsonObject> importedHistory = readBlocks(historySection, QStringLiteral("history"), &parseOk);
-    if (!parseOk) {
-        m_error = QStringLiteral("Um bloco YAML/JSON está inválido.");
+    const QRegularExpressionMatch entriesMatch = entriesMatches.next();
+    const QRegularExpressionMatch historyMatch = historyMatches.next();
+    if (entriesMatches.hasNext() || historyMatches.hasNext()
+        || entriesMatch.capturedStart() > historyMatch.capturedStart()
+        || !body.left(entriesMatch.capturedStart()).trimmed().isEmpty()) {
+        m_error = QStringLiteral("As seções devem aparecer uma única vez, na ordem Entries e History, logo após o front matter.");
         return false;
     }
+
+    const QString entriesSection = body.mid(entriesMatch.capturedEnd(),
+        historyMatch.capturedStart() - entriesMatch.capturedEnd());
+    const QString historySection = body.mid(historyMatch.capturedEnd());
+    QList<QJsonObject> importedEntries;
+    QList<QJsonObject> importedHistory;
+    if (!readBlocks(entriesSection, QStringLiteral("<!-- entry -->"), &importedEntries, &m_error)
+        || !readBlocks(historySection, QStringLiteral("<!-- history -->"), &importedHistory, &m_error))
+        return false;
 
     QMap<QString, QJsonObject> entryById;
     QList<QJsonObject> uniqueEntries;

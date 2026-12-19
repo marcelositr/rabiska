@@ -5,6 +5,8 @@
 #include <QtTest>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QSet>
 
 class RabiskaTest final : public QObject
@@ -449,6 +451,221 @@ private slots:
         }
     }
 
+
+    void markdownRoundTripPreservesTextFieldsOrderAndHistory()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString sourcePath = directory.filePath(QStringLiteral("roundtrip-source.sqlite"));
+        const QString targetPath = directory.filePath(QStringLiteral("roundtrip-target.sqlite"));
+        const QString markdownPath = directory.filePath(QStringLiteral("roundtrip.md"));
+        {
+            EntryRepository source(sourcePath);
+            QVERIFY(source.isOpen());
+
+            Entry first = Entry::create(QStringLiteral("texto inicial\n# History\ntexto intermediário\n# Entries\ntexto final"));
+            first.kind = EntryKind::Task;
+            first.priority = true;
+            first.inspiration = true;
+            first.collection = QStringLiteral("radio");
+            first.scheduledDate = QStringLiteral("2027-02-14");
+            first.createdAt = 1700000000123;
+            first.createdLocalDate = QDate(2023, 11, 14);
+            first.updatedAt = 1700000000456;
+            QVERIFY(source.add(first));
+            QVERIFY(source.setStatus(first.id, EntryStatus::Done));
+
+            Entry second = Entry::create(QStringLiteral("nota sem agendamento"));
+            second.kind = EntryKind::Note;
+            second.collection = QStringLiteral("Linux");
+            second.scheduledMonth = QStringLiteral("2028-06");
+            second.inspiration = true;
+            QVERIFY(source.add(second));
+
+            Entry third = Entry::create(QStringLiteral("evento descartado"));
+            third.kind = EntryKind::Event;
+            third.status = EntryStatus::Discarded;
+            third.priority = true;
+            third.scheduledDate = QStringLiteral("2029-01-03");
+            QVERIFY(source.add(third));
+
+            QVERIFY(source.exportMarkdown(markdownPath));
+        }
+
+        {
+            EntryRepository target(targetPath);
+            QVERIFY(target.isOpen());
+            QVERIFY2(target.importMarkdown(markdownPath), qPrintable(target.errorString()));
+            const QList<Entry> imported = target.allEntries();
+            QCOMPARE(imported.size(), 3);
+
+            EntryRepository source(sourcePath);
+            QVERIFY(source.isOpen());
+            const QList<Entry> original = source.allEntries();
+            QCOMPARE(original.size(), imported.size());
+            for (qsizetype i = 0; i < original.size(); ++i) {
+                const Entry &expected = original.at(i);
+                const Entry &actual = imported.at(i);
+                QCOMPARE(actual.id, expected.id);
+                QCOMPARE(actual.text, expected.text);
+                QCOMPARE(static_cast<int>(actual.kind), static_cast<int>(expected.kind));
+                QCOMPARE(static_cast<int>(actual.status), static_cast<int>(expected.status));
+                QCOMPARE(actual.priority, expected.priority);
+                QCOMPARE(actual.inspiration, expected.inspiration);
+                QCOMPARE(actual.collection, expected.collection);
+                QCOMPARE(actual.createdAt, expected.createdAt);
+                QCOMPARE(actual.createdLocalDate, expected.createdLocalDate);
+                QCOMPARE(actual.updatedAt, expected.updatedAt);
+                QCOMPARE(actual.scheduledDate, expected.scheduledDate);
+                QCOMPARE(actual.scheduledMonth, expected.scheduledMonth);
+                QCOMPARE(actual.sortOrder, expected.sortOrder);
+            }
+
+            QCOMPARE(target.historyCount(), source.historyCount());
+            const QString historyPath = directory.filePath(QStringLiteral("roundtrip-history.md"));
+            QVERIFY2(target.exportMarkdown(historyPath), qPrintable(target.errorString()));
+            QFile sourceFile(markdownPath);
+            QFile importedFile(historyPath);
+            QVERIFY(sourceFile.open(QIODevice::ReadOnly | QIODevice::Text));
+            QVERIFY(importedFile.open(QIODevice::ReadOnly | QIODevice::Text));
+            const QString sourceMarkdown = QString::fromUtf8(sourceFile.readAll());
+            const QString importedMarkdown = QString::fromUtf8(importedFile.readAll());
+            const QString sourceHistory = sourceMarkdown.mid(sourceMarkdown.indexOf(QStringLiteral("# History")));
+            const QString importedHistory = importedMarkdown.mid(importedMarkdown.indexOf(QStringLiteral("# History")));
+            QCOMPARE(importedHistory, sourceHistory);
+        }
+    }
+
+    void importRejectsBrokenFenceWithoutAnyChanges()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString sourcePath = directory.filePath(QStringLiteral("broken-source.sqlite"));
+        const QString targetPath = directory.filePath(QStringLiteral("broken-target.sqlite"));
+        const QString markdownPath = directory.filePath(QStringLiteral("broken.md"));
+        {
+            EntryRepository source(sourcePath);
+            QVERIFY(source.add(Entry::create(QStringLiteral("registro válido"))));
+            QVERIFY(source.exportMarkdown(markdownPath));
+        }
+
+        QFile backup(markdownPath);
+        QVERIFY(backup.open(QIODevice::ReadOnly | QIODevice::Text));
+        QString contents = QString::fromUtf8(backup.readAll());
+        backup.close();
+        const qsizetype marker = contents.indexOf(QStringLiteral("<!-- entry -->"));
+        QVERIFY(marker >= 0);
+        const QString closingFence = QStringLiteral("\n") + QString(3, QLatin1Char(96));
+        const qsizetype closingFencePosition = contents.indexOf(closingFence, marker);
+        QVERIFY(closingFencePosition >= 0);
+        contents.remove(closingFencePosition + 1, 3);
+        QVERIFY(backup.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
+        QCOMPARE(backup.write(contents.toUtf8()), contents.toUtf8().size());
+        backup.close();
+
+        EntryRepository target(targetPath);
+        QVERIFY(target.add(Entry::create(QStringLiteral("não pode ser removido"))));
+        const int previousHistoryCount = target.historyCount();
+        QVERIFY(!target.importMarkdown(markdownPath));
+        QVERIFY(!target.errorString().isEmpty());
+        QCOMPARE(target.allEntries().size(), 1);
+        QCOMPARE(target.allEntries().first().text, QStringLiteral("não pode ser removido"));
+        QCOMPARE(target.historyCount(), previousHistoryCount);
+    }
+
+    void exportReadFailureKeepsExistingBackupIntact()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString databasePath = directory.filePath(QStringLiteral("read-failure.sqlite"));
+        const QString backupPath = directory.filePath(QStringLiteral("existing-backup.md"));
+        const QByteArray originalBytes("backup anterior intacto\n");
+        QFile backup(backupPath);
+        QVERIFY(backup.open(QIODevice::WriteOnly));
+        QCOMPARE(backup.write(originalBytes), originalBytes.size());
+        backup.close();
+
+        EntryRepository repository(databasePath);
+        QVERIFY(repository.isOpen());
+        QVERIFY(repository.add(Entry::create(QStringLiteral("registro que seria exportado"))));
+
+        const QString connectionName = QStringLiteral("rabiska-test-drop-history");
+        {
+            QSqlDatabase maintenance = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            maintenance.setDatabaseName(databasePath);
+            QVERIFY(maintenance.open());
+            {
+                QSqlQuery query(maintenance);
+                QVERIFY2(query.exec(QStringLiteral("DROP TABLE entry_history")), qPrintable(query.lastError().text()));
+            }
+            maintenance.close();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+
+        QVERIFY(!repository.exportMarkdown(backupPath));
+        QVERIFY(!repository.errorString().isEmpty());
+        QFile preserved(backupPath);
+        QVERIFY(preserved.open(QIODevice::ReadOnly));
+        QCOMPARE(preserved.readAll(), originalBytes);
+    }
+
+    void exportWriteFailureKeepsExistingBackupIntact()
+    {
+#ifdef Q_OS_UNIX
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString databasePath = directory.filePath(QStringLiteral("write-failure.sqlite"));
+        const QString backupPath = directory.filePath(QStringLiteral("existing-backup.md"));
+        const QByteArray originalBytes("backup anterior intacto\n");
+        QFile backup(backupPath);
+        QVERIFY(backup.open(QIODevice::WriteOnly));
+        QCOMPARE(backup.write(originalBytes), originalBytes.size());
+        backup.close();
+
+        EntryRepository repository(databasePath);
+        QVERIFY(repository.isOpen());
+        QVERIFY(repository.add(Entry::create(QStringLiteral("registro para exportar"))));
+
+        const QFile::Permissions originalPermissions = QFile::permissions(directory.path());
+        const QFile::Permissions readOnlyPermissions = originalPermissions
+            & ~QFile::WriteOwner & ~QFile::WriteGroup & ~QFile::WriteOther;
+        QVERIFY(QFile::setPermissions(directory.path(), readOnlyPermissions));
+        const bool exported = repository.exportMarkdown(backupPath);
+        const bool permissionsRestored = QFile::setPermissions(directory.path(), originalPermissions);
+
+        QFile preserved(backupPath);
+        QVERIFY(preserved.open(QIODevice::ReadOnly));
+        const QByteArray preservedBytes = preserved.readAll();
+        if (exported) {
+            preserved.close();
+            QVERIFY(QFile::setPermissions(directory.path(), originalPermissions | QFile::WriteOwner));
+            QVERIFY(backup.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QCOMPARE(backup.write(originalBytes), originalBytes.size());
+            backup.close();
+            QSKIP("O usuário de teste pode escrever no diretório mesmo sem permissão explícita.");
+        }
+        QVERIFY(permissionsRestored);
+        QCOMPARE(preservedBytes, originalBytes);
+        QVERIFY(!repository.errorString().isEmpty());
+#else
+        QSKIP("O teste de permissão de diretório é específico de sistemas Unix.");
+#endif
+    }
+
+    void exportRejectsDatabaseAsDestination()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString databasePath = directory.filePath(QStringLiteral("protected.sqlite"));
+        EntryRepository repository(databasePath);
+        QVERIFY(repository.isOpen());
+        QVERIFY(repository.add(Entry::create(QStringLiteral("banco protegido"))));
+
+        QVERIFY(!repository.exportMarkdown(databasePath));
+        QVERIFY(!repository.errorString().isEmpty());
+        QCOMPARE(repository.allEntries().size(), 1);
+        QCOMPARE(repository.allEntries().first().text, QStringLiteral("banco protegido"));
+    }
 
     void importSortOrderCollisionsRemainIdempotent()
     {
