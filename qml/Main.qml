@@ -15,6 +15,60 @@ ApplicationWindow {
 
     Theme { id: theme }
 
+    property var indexRows: buildIndexRows()
+
+    function buildIndexRows() {
+        const items = captureController.indexItems
+        const collections = items.filter(item => item.type === "collection")
+        const months = items.filter(item => item.type === "month")
+        const favorites = collectionFavorites.favorites
+        const key = name => String(name).toLocaleLowerCase()
+        const favoriteRows = []
+        const favoriteKeys = []
+
+        for (const favorite of favorites) {
+            const wanted = key(favorite)
+            const match = collections.find(item => key(item.name) === wanted)
+            if (match && !favoriteKeys.includes(wanted)) {
+                favoriteRows.push(match)
+                favoriteKeys.push(wanted)
+            }
+        }
+
+        const ordinaryCollections = collections
+            .filter(item => !favoriteKeys.includes(key(item.name)))
+            .sort((a, b) => {
+                const left = key(a.name)
+                const right = key(b.name)
+                return left < right ? -1 : left > right ? 1 : 0
+            })
+        const chronologicalMonths = months.slice().sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+        const rows = []
+
+        function addSection(title, entries) {
+            if (entries.length === 0)
+                return
+            rows.push({ type: "section", title: title })
+            for (const entry of entries)
+                rows.push(entry)
+        }
+
+        addSection(qsTr("Favoritos"), favoriteRows)
+        addSection(qsTr("Coleções"), ordinaryCollections)
+        addSection(qsTr("Meses"), chronologicalMonths)
+        return rows
+    }
+
+    Connections {
+        target: captureController
+        function onEntriesChanged() { window.indexRows = window.buildIndexRows() }
+    }
+
+    Connections {
+        target: collectionFavorites
+        function onFavoritesChanged() { window.indexRows = window.buildIndexRows() }
+    }
+
     palette.window: theme.paper
     palette.windowText: theme.ink
     palette.base: theme.surface
@@ -490,19 +544,49 @@ ApplicationWindow {
                     visible: captureController.view === "index"
                     clip: true
                     spacing: 0
-                    model: captureController.indexItems
+                    model: window.indexRows
+
                     delegate: Item {
                         required property var modelData
                         width: indexList.width
-                        height: theme.indexRowHeight
+                        height: modelData.type === "section" ? 28 : theme.indexRowHeight
+
+                        Label {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: modelData.type === "section"
+                            text: modelData.title || ""
+                            color: theme.secondaryInk
+                            font.pixelSize: theme.utilitySize
+                            font.weight: Font.DemiBold
+                        }
+
                         Rectangle {
                             anchors.bottom: parent.bottom
                             width: parent.width
                             height: 1
                             color: theme.rule
+                            visible: modelData.type !== "section"
                         }
+
                         RowLayout {
                             anchors.fill: parent
+                            visible: modelData.type !== "section"
+                            spacing: theme.space1
+
+                            ToolButton {
+                                visible: modelData.type === "collection"
+                                Layout.preferredWidth: 28
+                                Layout.preferredHeight: theme.indexRowHeight
+                                text: collectionFavorites.favorites.some(name =>
+                                    name.toLocaleLowerCase() === modelData.name.toLocaleLowerCase()) ? "★" : "☆"
+                                palette.buttonText: text === "★" ? theme.pen : theme.secondaryInk
+                                font.pixelSize: theme.bodySize
+                                background: Item {}
+                                onClicked: collectionFavorites.toggleFavorite(modelData.name)
+                            }
+
                             ToolButton {
                                 Layout.fillWidth: true
                                 text: (modelData.type === "month" ? "▦ " : "#") + modelData.name
@@ -521,6 +605,7 @@ ApplicationWindow {
                                     verticalAlignment: Text.AlignVCenter
                                 }
                             }
+
                             Label {
                                 text: modelData.count
                                 color: theme.secondaryInk
@@ -683,7 +768,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     visible: captureController.view !== "monthly" &&
-                             (captureController.view === "index" ? captureController.indexItems.length === 0 : captureController.entries.length === 0)
+                             (captureController.view === "index" ? window.indexRows.length === 0 : captureController.entries.length === 0)
                     text: qsTr("Nada aqui ainda. Rabiska a primeira linha.")
                     color: theme.secondaryInk
                     font.pixelSize: theme.bodySize
