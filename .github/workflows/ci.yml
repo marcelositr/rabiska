@@ -10,6 +10,7 @@ on:
       - fix/input-markers-and-qml-warning
       - redesign/notebook-sidebar-layout
       - polish/visual-rhythm-and-proportions
+      - feature/index-collection-favorites
   pull_request:
     branches:
       - main
