@@ -284,7 +284,6 @@ int main(int argc, char *argv[])
                 searchField = rootObject->findChild<QObject *>(QStringLiteral("searchField"));
                 emptyStateLabel = rootObject->findChild<QObject *>(QStringLiteral("emptyStateLabel"));
                 scheduleField = rootObject->findChild<QObject *>(QStringLiteral("scheduleField"));
-                rowEditor = rootObject->findChild<QObject *>(QStringLiteral("rowEditor"));
                 indexList = rootObject->findChild<QObject *>(QStringLiteral("indexList"));
                 entryList = rootObject->findChild<QObject *>(QStringLiteral("entryList"));
                 scheduleDialog = rootObject->findChild<QObject *>(QStringLiteral("scheduleDialog"));
@@ -602,7 +601,7 @@ int main(int argc, char *argv[])
                 state = 10;
                 return;
 
-            case 10:
+            case 10: {
                 controller.openEntry(smokeEntryId);
                 if (controller.view() != QStringLiteral("monthly") || controller.entries().size() != 1)
                     return;
@@ -632,6 +631,7 @@ int main(int argc, char *argv[])
                 }
                 state = 11;
                 return;
+            }
 
             case 11:
                 if (!captureField->property("activeFocus").toBool())
