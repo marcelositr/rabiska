@@ -1,6 +1,7 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Especificação do Rabiska
 
-Especificação funcional consolidada do comportamento implementado. As decisões técnicas complementares estão em [`decisions.md`](decisions.md).
+Especificação funcional consolidada do comportamento implementado. O projeto é licenciado sob **GPL-3.0-or-later**; o texto integral está em [`../LICENSE`](../LICENSE). As decisões técnicas complementares estão em [`decisions.md`](decisions.md).
 
 ## Tese e princípios
 
@@ -53,11 +54,19 @@ A localização ativa de um registro segue esta precedência:
 
 Capturado hoje e agendado para fevereiro fica ativo só em fevereiro. Capturado em dezembro e migrado para fevereiro fica ativo só em fevereiro, restando no máximo o fantasma visual em dezembro.
 
-### Vencidos, descartados e fantasma de migração
+### Visão Coleção: ordem, descartados e vencidos
 
-Vencido é apenas tarefa aberta com `scheduled_date` passada ou `scheduled_month` anterior ao mês atual. Nota, evento e linha comum passados não viram pendência.
+A visão Coleção filtra por nome de coleção sem distinção entre maiúsculas e minúsculas e apresenta os registros em ordem crescente de `sort_order`, a ordem global de inserção. Ela não reordena os itens pela data agendada.
 
-Registros descartados são omitidos das consultas normais. Quando consultados, aparecem esmaecidos.
+Registros descartados são sempre excluídos dessa visão. O controle para incluir descartados pertence somente à visão Hoje; a visão Coleção não oferece alternância para mostrá-los. Registros concluídos continuam visíveis.
+
+Tarefas abertas vencidas que pertencem à coleção também permanecem visíveis, mas não são separadas em uma seção de vencidos nem recebem a indicação visual de vencimento nessa visão. Aparecem na ordem global normal, como os demais registros da coleção.
+
+### Vencidos, descartados e fantasma de migração em outras visões
+
+Em Hoje, vencido é apenas tarefa aberta com `scheduled_date` passada ou `scheduled_month` anterior ao mês atual. Notas, eventos e linhas comuns passados não viram pendência. Tarefas vencidas são exibidas em seção própria.
+
+Nas consultas normais, registros descartados são omitidos. A visão Hoje pode incluí-los por meio do controle próprio; quando exibidos, aparecem esmaecidos.
 
 A marca `>` na origem de uma migração é apenas visual e histórica. Não é um `Entry`, não conta, não entra em busca ativa nem no Índice. A origem vem do snapshot `before` do evento de migração. Clicar no fantasma abre o registro real.
 
@@ -150,6 +159,6 @@ A exportação representa os registros e o histórico. Preferências locais, com
 
 ## Plataforma e escopo
 
-O alvo atual é Linux desktop. Android é futuro e não é uma plataforma suportada nesta versão.
+Linux primeiro, Android depois. O alvo implementado e suportado nesta versão é Linux desktop; Android permanece como plataforma futura, sem suporte distribuído nesta etapa.
 
 Não fazem parte do escopo atual: importadores do DayMark e do bulletjournal, FTS5, estatísticas, trackers, notificações, sincronização, contas, anexos, criptografia/bloqueio, refazer, arquivamento e exclusão permanente.
