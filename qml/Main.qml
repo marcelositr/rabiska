@@ -121,8 +121,6 @@ ApplicationWindow {
         }
 
         footer: RowLayout {
-            anchors.fill: parent
-            anchors.margins: theme.space2
             spacing: theme.space2
 
             Item { Layout.fillWidth: true }
