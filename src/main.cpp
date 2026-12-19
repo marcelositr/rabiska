@@ -320,7 +320,7 @@ int main(int argc, char *argv[])
                     return;
                 }
                 scheduleField->setProperty("text",
-                    QDate::currentDate().addDays(1).toString(Qt::ISODate));
+                    QDate::currentDate().addMonths(1).addDays(1).toString(Qt::ISODate));
                 if (!sendKey(scheduleField, Qt::Key_Return)) {
                     failSmoke(QStringLiteral("não foi possível confirmar o agendamento com Enter."));
                     return;
@@ -341,7 +341,7 @@ int main(int argc, char *argv[])
                 scheduleDialog->setProperty("entryId", smokeEntryId);
                 scheduleDialog->setProperty("hasExistingSchedule", true);
                 scheduleField->setProperty("text",
-                    QDate::currentDate().addDays(2).toString(Qt::ISODate));
+                    QDate::currentDate().addMonths(1).addDays(2).toString(Qt::ISODate));
                 if (!QMetaObject::invokeMethod(scheduleDialog, "open", Qt::DirectConnection)) {
                     failSmoke(QStringLiteral("não foi possível reabrir o diálogo de agendamento."));
                     return;
