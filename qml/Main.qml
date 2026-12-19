@@ -495,8 +495,7 @@ ApplicationWindow {
                                 visible: modelData.type === "collection"
                                 Layout.preferredWidth: 28
                                 Layout.preferredHeight: theme.indexRowHeight
-                                text: collectionFavorites.favorites.some(name =>
-                                    name.toLocaleLowerCase() === String(modelData.name || "").toLocaleLowerCase()) ? "★" : "☆"
+                                text: collectionFavorites.isFavorite(String(modelData.name || "")) ? "★" : "☆"
                                 palette.buttonText: text === "★" ? theme.pen : theme.secondaryInk
                                 font.pixelSize: theme.bodySize
                                 background: Item {}
