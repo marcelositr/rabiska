@@ -13,7 +13,7 @@ Mudanças que adicionem etapas antes da captura ou manutenção constante precis
 
 ## Desenvolvimento
 
-Requisitos: CMake 3.21+, compilador C++20, Qt 6.4+ com Quick, Sql e Test, plugin SQL SQLite e módulos QML usados pela interface.
+Requisitos: CMake 3.21+, Ninja, compilador C++20, Qt 6.4+ com Quick, Sql e Test, plugin SQL SQLite e módulos QML usados pela interface.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
@@ -31,4 +31,5 @@ O smoke da interface pode ser executado em ambiente gráfico offscreen com `QT_Q
 - Atualize `docs/specification.md` quando o comportamento observável mudar e `docs/decisions.md` quando uma decisão técnica ou de produto mudar.
 - Não altere silenciosamente o formato Markdown, o schema ou a sintaxe de captura.
 
-Trabalhe em uma branch baseada na branch de desenvolvimento apropriada. A branch de trabalho atual não é garantia de estabilidade; mudanças só entram em `main` após revisão e decisão explícita do mantenedor.
+Até que o PR consolidado da Etapa 6 seja integrado à `main`, a branch base de desenvolvimento é `perf/qml-cache-keyboard-accessibility`. Novas branches de trabalho relacionadas devem partir dela; a branch `docs/linux-install-distribution` é a branch de entrega desta etapa. Depois do merge, use `main` como base.
+
