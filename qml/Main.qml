@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 
 ApplicationWindow {
     id: window
+    objectName: "rabiskaWindow"
     width: 1040
     height: 760
     minimumWidth: 760
@@ -28,6 +29,7 @@ ApplicationWindow {
 
     component SidebarButton: ToolButton {
         id: sidebarButton
+        objectName: "sidebar-" + destination
         property string destination
         checkable: true
         checked: captureController.view === destination
@@ -86,6 +88,7 @@ ApplicationWindow {
 
     Dialog {
         id: scheduleDialog
+        objectName: "scheduleDialog"
         modal: true
         width: 420
         padding: theme.space4
@@ -412,6 +415,7 @@ ApplicationWindow {
                     }
                     TextField {
                         id: captureField
+                        objectName: "captureField"
                         Layout.fillWidth: true
                         Layout.preferredHeight: theme.captureHeight
                         placeholderText: qsTr("Escreva e aperte Enter")
@@ -497,6 +501,7 @@ ApplicationWindow {
 
                 ListView {
                     id: indexList
+                    objectName: "indexList"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     visible: captureController.view === "index"
@@ -513,6 +518,7 @@ ApplicationWindow {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
+                            objectName: modelData.type === "section" ? "indexSectionLabel" : ""
                             visible: modelData.type === "section"
                             text: modelData.title || ""
                             color: theme.secondaryInk

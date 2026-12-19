@@ -3,17 +3,6 @@ name: CI
 
 on:
   push:
-    branches:
-      - main
-      - work/phase-1
-      - work/phase-2
-      - fix/input-markers-and-qml-warning
-      - redesign/notebook-sidebar-layout
-      - polish/visual-rhythm-and-proportions
-      - feature/index-collection-favorites
-      - fix/markdown-backup-integrity
-      - fix/rapid-logging-parser-spec
-      - fix/sqlite-schema-concurrency
   pull_request:
     branches:
       - main
@@ -22,13 +11,22 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: rabiska-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     name: Build and test (Qt 6)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TZ: UTC
     steps:
       - name: Check out source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install build dependencies
         run: |
@@ -61,4 +59,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure
 
       - name: Smoke test QML startup
-        run: QT_QPA_PLATFORM=offscreen RABISKA_CI_SMOKE=1 ./build/rabiska
+        env:
+          QT_QPA_PLATFORM: offscreen
+          RABISKA_CI_SMOKE: "1"
+        run: ./build/rabiska

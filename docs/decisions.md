@@ -67,3 +67,11 @@ Decisões fechadas antes da implementação da Fatia 1.
 - undo valida before_json e after_json, exige que o registro atual corresponda ao snapshot after e só remove a ação da pilha depois do commit. Divergência ou falha preserva a ação na pilha.
 
 - O toggle de conclusão também lê o status atual dentro de `BEGIN IMMEDIATE`; duas instâncias alternando a mesma entrada aplicam transições sequenciais, sem decidir o novo estado a partir de uma leitura externa obsoleta.
+
+## Rede de proteção e relógio
+
+- 2026-12-19: CI executa em qualquer branch de push, mantém pull_request e workflow_dispatch, cancela execuções obsoletas do mesmo branch/PR, possui timeout de 15 minutos e checkout sem persistência de credenciais.
+- O relógio é injetável no repositório e no controller por um provedor de QDate; por padrão, consulta a data local real do sistema em cada chamada. Testes usam datas fixas e TZ=UTC.
+- O smoke só é ativado por RABISKA_CI_SMOKE=1. Antes da inicialização do Qt, isola HOME e os diretórios XDG em uma pasta temporária; banco e QSettings de tema/favoritos ficam no ambiente temporário.
+- O smoke falha em QtWarningMsg e QtCriticalMsg e só termina com sucesso após confirmar janela, campo de captura, navegação Hoje/Índice, seções de índice renderizadas e abertura/fechamento do diálogo por condição observável com timeout.
+- A exportação lê Entries e History em uma única transação de leitura SQLite antes de gravar o arquivo, garantindo snapshot consistente durante gravações concorrentes.

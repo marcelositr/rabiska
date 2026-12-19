@@ -1,6 +1,7 @@
 #include "EntryParser.h"
 #include "CollectionFavorites.h"
 #include "EntryRepository.h"
+#include "CaptureController.h"
 
 #include <QtTest>
 #include <QTemporaryDir>
@@ -13,8 +14,11 @@
 #include <QJsonObject>
 #include <atomic>
 #include <thread>
+#include <chrono>
 
 namespace {
+const QDate kFixedToday(2027, 3, 15);
+
 QString createLegacyDatabase(const QString &path, const QString &text)
 {
     const QString connectionName = QStringLiteral("rabiska-legacy-%1")
@@ -787,10 +791,11 @@ private slots:
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("completed.sqlite")));
         Entry entry = Entry::create(QStringLiteral("tarefa concluída"));
+        entry.createdLocalDate = kFixedToday;
         entry.kind = EntryKind::Task;
         QVERIFY(repository.add(entry));
         QVERIFY(repository.setStatus(entry.id, EntryStatus::Done));
-        const QVariantList today = repository.entriesForDate(QDate::currentDate());
+        const QVariantList today = repository.entriesForDate(kFixedToday);
         QCOMPARE(today.size(), 1);
         QCOMPARE(today.first().toMap().value(QStringLiteral("status")).toInt(), static_cast<int>(EntryStatus::Done));
     }
@@ -800,10 +805,11 @@ private slots:
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("discarded-view.sqlite")));
         Entry entry = Entry::create(QStringLiteral("consulta descartada"));
+        entry.createdLocalDate = kFixedToday;
         QVERIFY(repository.add(entry));
         QVERIFY(repository.setStatus(entry.id, EntryStatus::Discarded));
-        QVERIFY(repository.entriesForDate(QDate::currentDate()).isEmpty());
-        const QVariantList discarded = repository.entriesForDate(QDate::currentDate(), true);
+        QVERIFY(repository.entriesForDate(kFixedToday).isEmpty());
+        const QVariantList discarded = repository.entriesForDate(kFixedToday, true);
         QCOMPARE(discarded.size(), 1);
         QCOMPARE(discarded.first().toMap().value(QStringLiteral("status")).toInt(), static_cast<int>(EntryStatus::Discarded));
     }
@@ -813,11 +819,12 @@ private slots:
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("discard.sqlite")));
         Entry entry = Entry::create(QStringLiteral("descartar e restaurar"));
+        entry.createdLocalDate = kFixedToday;
         QVERIFY(repository.add(entry));
         QVERIFY(repository.setStatus(entry.id, EntryStatus::Discarded));
-        QVERIFY(repository.entriesForDate(QDate::currentDate()).isEmpty());
+        QVERIFY(repository.entriesForDate(kFixedToday).isEmpty());
         QVERIFY(repository.undo());
-        QCOMPARE(repository.entriesForDate(QDate::currentDate()).size(), 1);
+        QCOMPARE(repository.entriesForDate(kFixedToday).size(), 1);
         QCOMPARE(repository.allEntries().first().status, EntryStatus::Open);
     }
 
@@ -913,16 +920,18 @@ private slots:
         QVERIFY(repository.isOpen());
 
         Entry overdue = Entry::create(QStringLiteral("tarefa vencida"));
+        overdue.createdLocalDate = kFixedToday;
         overdue.kind = EntryKind::Task;
         QVERIFY(repository.add(overdue));
-        const QString yesterday = QDate::currentDate().addDays(-1).toString(Qt::ISODate);
+        const QString yesterday = kFixedToday.addDays(-1).toString(Qt::ISODate);
         QVERIFY(repository.schedule(overdue.id, yesterday, QString()));
 
         Entry ordinary = Entry::create(QStringLiteral("linha comum"));
+        ordinary.createdLocalDate = kFixedToday;
         QVERIFY(repository.add(ordinary));
         QVERIFY(repository.schedule(ordinary.id, yesterday, QString()));
 
-        const QVariantList today = repository.entriesForDate(QDate::currentDate());
+        const QVariantList today = repository.entriesForDate(kFixedToday);
         QCOMPARE(today.size(), 1);
         QCOMPARE(today.first().toMap().value(QStringLiteral("id")).toString(), overdue.id);
         QVERIFY(today.first().toMap().value(QStringLiteral("overdue")).toBool());
@@ -1315,19 +1324,86 @@ private slots:
         }
     }
 
+    void exportSnapshotSurvivesConcurrentWritesAndAlwaysReimports()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString databasePath = directory.filePath(QStringLiteral("snapshot-source.sqlite"));
+        const QString backupPath = directory.filePath(QStringLiteral("snapshot.md"));
+        EntryRepository exporter(databasePath);
+        QVERIFY2(exporter.isOpen(), qPrintable(exporter.errorString()));
+        for (int i = 0; i < 20; ++i)
+            QVERIFY(exporter.add(Entry::create(QStringLiteral("inicial %1").arg(i))));
+
+        std::atomic<bool> writerReady{false};
+        std::atomic<bool> startWriter{false};
+        std::atomic<bool> writerDone{false};
+        std::atomic<int> writerFailures{0};
+        std::thread writer([&] {
+            EntryRepository writerRepository(databasePath);
+            if (!writerRepository.isOpen()) {
+                writerFailures.fetch_add(1);
+                writerReady.store(true);
+                writerDone.store(true);
+                return;
+            }
+            writerReady.store(true);
+            while (!startWriter.load())
+                std::this_thread::yield();
+            for (int i = 0; i < 100; ++i) {
+                if (!writerRepository.add(Entry::create(QStringLiteral("concorrente %1").arg(i))))
+                    writerFailures.fetch_add(1);
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            writerDone.store(true);
+        });
+
+        while (!writerReady.load())
+            std::this_thread::yield();
+        startWriter.store(true);
+
+        QString failure;
+        int exports = 0;
+        while ((!writerDone.load() || exports < 4) && failure.isEmpty()) {
+            if (!exporter.exportMarkdown(backupPath)) {
+                failure = exporter.errorString();
+                break;
+            }
+            const QString targetPath = directory.filePath(
+                QStringLiteral("snapshot-target-%1.sqlite").arg(exports));
+            EntryRepository target(targetPath);
+            if (!target.isOpen() || !target.importMarkdown(backupPath)) {
+                failure = target.errorString();
+                break;
+            }
+            if (target.allEntries().size() != target.historyCount()) {
+                failure = QStringLiteral("Export inconsistente: quantidade de Entries e History divergiu.");
+                break;
+            }
+            ++exports;
+        }
+        writer.join();
+
+        QVERIFY2(failure.isEmpty(), qPrintable(failure));
+        QCOMPARE(writerFailures.load(), 0);
+        QVERIFY(exports >= 4);
+    }
+
     void monthlyViewUsesActiveLocation()
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("monthly.sqlite")));
         Entry local = Entry::create(QStringLiteral("capturado neste mês"));
+        local.createdLocalDate = kFixedToday;
         QVERIFY(repository.add(local));
 
         Entry moved = Entry::create(QStringLiteral("destinado a outro mês"));
-        const QString targetMonth = QDate::currentDate().addMonths(2).toString(QStringLiteral("yyyy-MM"));
+        moved.createdLocalDate = kFixedToday;
+        const QString targetMonth = kFixedToday.addMonths(2).toString(QStringLiteral("yyyy-MM"));
         moved.scheduledMonth = targetMonth;
         QVERIFY(repository.add(moved));
 
-        const QVariantList current = repository.entriesForMonth(QDate::currentDate());
+        const QVariantList current = repository.entriesForMonth(kFixedToday);
         QCOMPARE(current.size(), 1);
         QCOMPARE(current.first().toMap().value(QStringLiteral("id")).toString(), local.id);
 
@@ -1342,32 +1418,74 @@ private slots:
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("month-only-calendar.sqlite")));
         Entry entry = Entry::create(QStringLiteral("sem dia definido"));
-        entry.scheduledMonth = QDate::currentDate().toString(QStringLiteral("yyyy-MM"));
+        entry.createdLocalDate = kFixedToday;
+        entry.scheduledMonth = kFixedToday.toString(QStringLiteral("yyyy-MM"));
         QVERIFY(repository.add(entry));
 
-        const QVariantList entries = repository.entriesForMonth(QDate::currentDate());
+        const QVariantList entries = repository.entriesForMonth(kFixedToday);
         QCOMPARE(entries.size(), 1);
         const QVariantMap item = entries.first().toMap();
         QVERIFY(item.value(QStringLiteral("calendar_date")).toString().isEmpty());
         QCOMPARE(item.value(QStringLiteral("active_date")).toString(),
-                 QDate::currentDate().toString(QStringLiteral("yyyy-MM")) + QStringLiteral("-01"));
+                 kFixedToday.toString(QStringLiteral("yyyy-MM")) + QStringLiteral("-01"));
     }
 
     void futureViewOnlyIncludesLaterMonths()
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("future.sqlite")));
-        Entry tomorrow = Entry::create(QStringLiteral("amanhã"));
-        tomorrow.scheduledDate = QDate::currentDate().addDays(1).toString(Qt::ISODate);
+        const QDate today(2027, 1, 15);
+
+        Entry tomorrow = Entry::create(QStringLiteral("amanhã no mesmo mês"));
+        tomorrow.createdLocalDate = today;
+        tomorrow.scheduledDate = today.addDays(1).toString(Qt::ISODate);
         QVERIFY(repository.add(tomorrow));
 
         Entry nextMonth = Entry::create(QStringLiteral("mês seguinte"));
-        nextMonth.scheduledMonth = QDate::currentDate().addMonths(1).toString(QStringLiteral("yyyy-MM"));
+        nextMonth.createdLocalDate = today;
+        nextMonth.scheduledMonth = today.addMonths(1).toString(QStringLiteral("yyyy-MM"));
         QVERIFY(repository.add(nextMonth));
 
-        const QVariantList future = repository.futureEntries(QDate::currentDate());
+        const QVariantList future = repository.futureEntries(today);
         QCOMPARE(future.size(), 1);
         QCOMPARE(future.first().toMap().value(QStringLiteral("id")).toString(), nextMonth.id);
+    }
+
+    void injectedClockHandlesMonthYearAndLeapYearBoundaries()
+    {
+        const QList<QDate> referenceDates{
+            QDate(2027, 1, 31),
+            QDate(2026, 12, 31),
+            QDate(2028, 2, 28)
+        };
+        int index = 0;
+        for (const QDate &today : referenceDates) {
+            QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            const QString path = directory.filePath(QStringLiteral("clock-%1.sqlite").arg(index++));
+            CaptureController controller(nullptr, path, [today] { return today; });
+            QVERIFY2(controller.error().isEmpty(), qPrintable(controller.error()));
+
+            const QString tomorrow = today.addDays(1).toString(Qt::ISODate);
+            QVERIFY(controller.capture(QStringLiteral("+ amanhã >%1").arg(tomorrow)));
+            controller.navigate(QStringLiteral("future"));
+            const QVariantList future = controller.entries();
+            QCOMPARE(future.size(), 1);
+            QCOMPARE(future.first().toMap().value(QStringLiteral("scheduled_date")).toString(),
+                     tomorrow);
+        }
+    }
+
+    void injectedClockKeepsTomorrowInSameMonthOutOfFuture()
+    {
+        QTemporaryDir directory;
+        const QDate today(2027, 3, 15);
+        CaptureController controller(nullptr, directory.filePath(QStringLiteral("same-month.sqlite")),
+                                     [today] { return today; });
+        QVERIFY2(controller.error().isEmpty(), qPrintable(controller.error()));
+        QVERIFY(controller.capture(QStringLiteral("+ amanhã >2027-03-16")));
+        controller.navigate(QStringLiteral("future"));
+        QVERIFY(controller.entries().isEmpty());
     }
 
     void indexListsMonthsAndCollections()
@@ -1375,6 +1493,7 @@ private slots:
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("index.sqlite")));
         Entry entry = Entry::create(QStringLiteral("antena"));
+        entry.createdLocalDate = kFixedToday;
         entry.collection = QStringLiteral("radio");
         QVERIFY(repository.add(entry));
 
@@ -1385,7 +1504,7 @@ private slots:
         for (const QVariant &value : items) {
             const QVariantMap item = value.toMap();
             foundMonth |= item.value(QStringLiteral("type")).toString() == QStringLiteral("month")
-                && item.value(QStringLiteral("name")).toString() == QDate::currentDate().toString(QStringLiteral("yyyy-MM"));
+                && item.value(QStringLiteral("name")).toString() == kFixedToday.toString(QStringLiteral("yyyy-MM"));
             foundCollection |= item.value(QStringLiteral("type")).toString() == QStringLiteral("collection")
                 && item.value(QStringLiteral("name")).toString() == QStringLiteral("radio");
         }
@@ -1480,15 +1599,18 @@ private slots:
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("future-order.sqlite")));
-        const QDate base = QDate::currentDate().addMonths(2);
+        const QDate today(2027, 3, 15);
+        const QDate base = today.addMonths(2);
         Entry later = Entry::create(QStringLiteral("mais tarde"));
+        later.createdLocalDate = today;
         later.scheduledDate = base.addDays(18).toString(Qt::ISODate);
         QVERIFY(repository.add(later));
         Entry earlier = Entry::create(QStringLiteral("mais cedo"));
+        earlier.createdLocalDate = today;
         earlier.scheduledDate = base.addDays(3).toString(Qt::ISODate);
         QVERIFY(repository.add(earlier));
 
-        const QVariantList entries = repository.futureEntries(QDate::currentDate());
+        const QVariantList entries = repository.futureEntries(today);
         QCOMPARE(entries.size(), 2);
         QCOMPARE(entries.at(0).toMap().value(QStringLiteral("id")).toString(), earlier.id);
         QCOMPARE(entries.at(1).toMap().value(QStringLiteral("id")).toString(), later.id);
@@ -1498,12 +1620,13 @@ private slots:
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("monthly-order.sqlite")));
-        const QDate currentMonth = QDate::currentDate().addMonths(1);
-        const QDate monthStart(currentMonth.year(), currentMonth.month(), 1);
+        const QDate monthStart(2027, 4, 1);
         Entry later = Entry::create(QStringLiteral("mais tarde"));
+        later.createdLocalDate = QDate(2027, 3, 15);
         later.scheduledDate = monthStart.addDays(19).toString(Qt::ISODate);
         QVERIFY(repository.add(later));
         Entry earlier = Entry::create(QStringLiteral("mais cedo"));
+        earlier.createdLocalDate = QDate(2027, 3, 15);
         earlier.scheduledDate = monthStart.addDays(4).toString(Qt::ISODate);
         QVERIFY(repository.add(earlier));
 
