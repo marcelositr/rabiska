@@ -4,7 +4,7 @@ Uma folha eterna de digitação.
 
 O Rabiska é um caderno digital de captura rápida: abre direto em Hoje, você escreve na próxima linha e continua. Não exige escolher módulo nem classificar antes de capturar.
 
-Por dentro existe um único registro, o `Entry`. Hoje, Mês, Futuro, Índice e Busca são visões sobre os mesmos registros SQLite, não lugares separados onde os dados moram.
+Por dentro existe um único registro, o `Entry`. Hoje, Mês, Futuro, Índice, Busca e Coleção são visões sobre os mesmos registros SQLite, não lugares separados onde os dados moram.
 
 ## Estado atual
 
@@ -18,7 +18,7 @@ O Rabiska está em desenvolvimento, com foco em Linux desktop. O fluxo principal
 - temas claro e escuro;
 - exportação e importação do conjunto de dados em Markdown.
 
-Ainda não há sincronização, contas, anexos, notificações, versão Android ou pacotes binários oficiais. Android é uma possibilidade futura, não uma plataforma suportada hoje.
+Ainda não há sincronização, contas, anexos, notificações, versão Android ou pacotes binários oficiais. Linux primeiro, Android depois: a implementação disponível agora é para Linux desktop.
 
 A especificação funcional está em [`docs/specification.md`](docs/specification.md); decisões técnicas e de produto estão em [`docs/decisions.md`](docs/decisions.md).
 
@@ -63,6 +63,7 @@ A sintaxe é ASCII e os marcadores estruturais precisam respeitar as regras de p
 
 - Linux com ambiente gráfico e suporte a Qt Quick.
 - CMake 3.21 ou mais recente.
+- Ninja.
 - Compilador C++20.
 - Qt 6.4 ou mais recente, com Quick, Sql e Test.
 - Módulo SQL SQLite do Qt e módulos QML usados pela interface.
@@ -78,7 +79,7 @@ sudo apt install cmake ninja-build g++ qt6-base-dev qt6-declarative-dev \
   qml6-module-qtqml-workerscript
 ```
 
-Os nomes dos pacotes variam entre distribuições. No openSUSE, instale os pacotes de desenvolvimento do Qt 6 para Quick, SQL, Declarative e Test, além do plugin SQLite e dos módulos QML correspondentes.
+Os nomes dos pacotes variam entre distribuições. No openSUSE, instale os pacotes de desenvolvimento do Qt 6 para Quick, SQL, Declarative e Test, além do plugin SQLite, Ninja e dos módulos QML correspondentes.
 
 ## Compilar e executar
 
