@@ -8,6 +8,7 @@ on:
       - work/phase-2
       - fix/input-markers-and-qml-warning
       - redesign/notebook-sidebar-layout
+      - polish/visual-rhythm-and-proportions
   pull_request:
     branches:
       - main
