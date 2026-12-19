@@ -7,6 +7,7 @@ on:
       - work/phase-1
       - work/phase-2
       - fix/input-markers-and-qml-warning
+      - redesign/notebook-sidebar-layout
   pull_request:
     branches:
       - main
