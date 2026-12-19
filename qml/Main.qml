@@ -240,11 +240,11 @@ ApplicationWindow {
                 anchors.rightMargin: theme.pageRightInset
                 anchors.topMargin: theme.pageTopInset
                 anchors.bottomMargin: theme.pageBottomInset
-                spacing: theme.space2
+                spacing: theme.pageSectionGap
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.bottomMargin: 2
+                    Layout.bottomMargin: theme.space1
                     Label {
                         Layout.fillWidth: true
                         color: theme.ink
@@ -287,6 +287,8 @@ ApplicationWindow {
                     id: searchField
                     Layout.fillWidth: true
                     visible: captureController.view === "search"
+                    Layout.preferredHeight: theme.captureHeight
+                    font.pixelSize: theme.bodySize
                     placeholderText: qsTr("Buscar no texto e nas coleções")
                     text: captureController.searchTerm
                     color: theme.ink
@@ -310,8 +312,8 @@ ApplicationWindow {
                         color: theme.secondaryInk
                         font.family: "monospace"
                         font.pixelSize: theme.captureSize
-                        Layout.preferredWidth: 28
-                        horizontalAlignment: Text.AlignHCenter
+                        Layout.preferredWidth: theme.dailyMarkerColumn
+                        horizontalAlignment: Text.AlignRight
                     }
                     TextField {
                         id: captureField
@@ -381,18 +383,16 @@ ApplicationWindow {
                             border.color: theme.pen
                         }
                         Text {
-                            anchors.left: parent.left
-                            anchors.top: parent.top
-                            anchors.margins: theme.space1
+                            anchors.centerIn: parent
                             text: modelData.day
                             color: modelData.today ? theme.pen : theme.ink
                             font.pixelSize: theme.calendarSize
                             font.weight: modelData.today ? Font.DemiBold : Font.Normal
                         }
                         Text {
-                            anchors.right: parent.right
+                            anchors.horizontalCenter: parent.horizontalCenter
                             anchors.bottom: parent.bottom
-                            anchors.margins: theme.space1
+                            anchors.bottomMargin: theme.space1
                             text: modelData.count > 0 ? String(modelData.count) : ""
                             color: theme.secondaryInk
                             font.pixelSize: theme.metadataSize
@@ -503,7 +503,7 @@ ApplicationWindow {
                             visible: modelData.is_ghost !== true
 
                             ToolButton {
-                                Layout.preferredWidth: captureController.view === "monthly" ? theme.monthlyDateColumn : theme.markerWidth
+                                Layout.preferredWidth: captureController.view === "monthly" ? theme.monthlyDateColumn - theme.space1 : theme.markerWidth
                                 text: captureController.view === "monthly"
                                       ? (modelData.active_date || "") + "\n" + (modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
                                       : (modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
@@ -511,7 +511,7 @@ ApplicationWindow {
                                 onClicked: captureController.complete(modelData.id)
                                 palette.buttonText: modelData.status === 1 ? theme.secondaryInk : theme.pen
                                 font.family: "monospace"
-                                font.pixelSize: captureController.view === "monthly" ? theme.metadataSize : theme.bodySize
+                                font.pixelSize: theme.bodySize
                                 background: Item {}
                                 contentItem: Text {
                                     text: parent.text
