@@ -441,6 +441,10 @@ int main(int argc, char *argv[])
                     failSmoke(QStringLiteral("não foi possível preparar o teste de Ctrl+Z na linha."));
                     return;
                 }
+                state = 15;
+                return;
+
+            case 15:
                 rowEditor = rootObject->findChild<QObject *>(QStringLiteral("rowEditor"));
                 if (!rowEditor)
                     return;
