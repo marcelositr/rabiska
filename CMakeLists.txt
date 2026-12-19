@@ -12,6 +12,7 @@ qt_standard_project_setup()
 
 qt_add_executable(rabiska
     src/main.cpp
+    src/CollectionFavorites.cpp
     src/Entry.cpp
     src/EntryParser.cpp
     src/EntryRepository.cpp
