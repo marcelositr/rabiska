@@ -31,5 +31,5 @@ O smoke da interface pode ser executado em ambiente gráfico offscreen com `QT_Q
 - Atualize `docs/specification.md` quando o comportamento observável mudar e `docs/decisions.md` quando uma decisão técnica ou de produto mudar.
 - Não altere silenciosamente o formato Markdown, o schema ou a sintaxe de captura.
 
-Até que o PR consolidado da Etapa 6 seja integrado à `main`, a branch base de desenvolvimento é `perf/qml-cache-keyboard-accessibility`. Novas branches de trabalho relacionadas devem partir dela; a branch `docs/linux-install-distribution` é a branch de entrega desta etapa. Depois do merge, use `main` como base.
+A entrega consolidada do Rabiska é integrada à `main` por meio do PR final. Depois da integração, use `main` como base para novas branches de trabalho; não use branches intermediárias das etapas anteriores como base.
 
