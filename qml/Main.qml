@@ -285,8 +285,6 @@ ApplicationWindow {
             validationMessage = ""
             scheduleField.forceActiveFocus()
         }
-        Keys.onEscapePressed: scheduleDialog.reject()
-
         background: Rectangle {
             color: theme.surface
             border.color: theme.rule
