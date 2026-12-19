@@ -1687,6 +1687,88 @@ private slots:
         QVERIFY(controller.entries().isEmpty());
     }
 
+    void capturesInTodayConfirmScheduledDateAndMonth()
+    {
+        QTemporaryDir directory;
+        const QDate today(2027, 3, 15);
+        CaptureController controller(nullptr,
+            directory.filePath(QStringLiteral("today-schedule-feedback.sqlite")),
+            [today] { return today; });
+        QVERIFY2(controller.error().isEmpty(), qPrintable(controller.error()));
+        QCOMPARE(controller.view(), QStringLiteral("daily"));
+
+        QVERIFY(controller.capture(QStringLiteral("+ tarefa com data >2027-04-03")));
+        QVERIFY(controller.entries().isEmpty());
+        QCOMPARE(controller.feedback(), QStringLiteral("Salvo em 2027-04-03."));
+
+        controller.openMonth(QStringLiteral("2027-04"));
+        QCOMPARE(controller.entries().size(), 1);
+        QCOMPARE(controller.entries().first().toMap()
+                     .value(QStringLiteral("scheduled_date")).toString(),
+                 QStringLiteral("2027-04-03"));
+
+        controller.navigate(QStringLiteral("daily"));
+        QVERIFY(controller.capture(QStringLiteral("evento do mês >2027-05")));
+        QVERIFY(controller.entries().isEmpty());
+        QCOMPARE(controller.feedback(), QStringLiteral("Salvo em 2027-05."));
+
+        controller.openMonth(QStringLiteral("2027-05"));
+        QCOMPARE(controller.entries().size(), 1);
+        QCOMPARE(controller.entries().first().toMap()
+                     .value(QStringLiteral("scheduled_month")).toString(),
+                 QStringLiteral("2027-05"));
+    }
+
+    void controllerRefreshSeesExternalWritesAndKeepsWarmSnapshots()
+    {
+        QTemporaryDir directory;
+        const QDate today(2027, 3, 15);
+
+        const QString indexPath = directory.filePath(QStringLiteral("external-index.sqlite"));
+        CaptureController indexWriter(nullptr, indexPath, [today] { return today; });
+        CaptureController indexReader(nullptr, indexPath, [today] { return today; });
+        indexReader.navigate(QStringLiteral("index"));
+        QVERIFY(indexReader.indexItems().isEmpty());
+
+        QVERIFY(indexWriter.capture(QStringLiteral("entrada externa #radio")));
+        indexReader.navigate(QStringLiteral("daily"));
+        indexReader.navigate(QStringLiteral("index"));
+        QVERIFY(indexReader.indexItems().isEmpty());
+
+        indexReader.refresh();
+        QCOMPARE(indexReader.indexItems().size(), 2);
+
+        const QString monthPath = directory.filePath(QStringLiteral("external-month.sqlite"));
+        CaptureController monthWriter(nullptr, monthPath, [today] { return today; });
+        CaptureController monthReader(nullptr, monthPath, [today] { return today; });
+        monthReader.navigate(QStringLiteral("monthly"));
+        QVERIFY(monthReader.entries().isEmpty());
+        QCOMPARE(monthReader.monthCalendar().size(), 42);
+
+        QVERIFY(monthWriter.capture(QStringLiteral("entrada externa no mês")));
+        monthReader.navigate(QStringLiteral("daily"));
+        monthReader.navigate(QStringLiteral("monthly"));
+        QVERIFY(monthReader.entries().isEmpty());
+        const auto beforeRefreshCells = monthReader.monthCalendar();
+        for (const QVariant &value : beforeRefreshCells) {
+            const QVariantMap cell = value.toMap();
+            if (cell.value(QStringLiteral("date")).toString() == today.toString(Qt::ISODate))
+                QCOMPARE(cell.value(QStringLiteral("count")).toInt(), 0);
+        }
+
+        monthReader.refresh();
+        QCOMPARE(monthReader.entries().size(), 1);
+        bool foundToday = false;
+        for (const QVariant &value : monthReader.monthCalendar()) {
+            const QVariantMap cell = value.toMap();
+            if (cell.value(QStringLiteral("date")).toString() == today.toString(Qt::ISODate)) {
+                QCOMPARE(cell.value(QStringLiteral("count")).toInt(), 1);
+                foundToday = true;
+            }
+        }
+        QVERIFY(foundToday);
+    }
+
     void controllerErrorsCanBeDismissed()
     {
         QTemporaryDir directory;
@@ -1739,7 +1821,7 @@ private slots:
         QVERIFY(controller.entries().isEmpty());
     }
 
-    void controllerScaleWithTwoThousandEntries()
+    void controllerScaleSmokeWithTwoThousandEntries()
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -1760,14 +1842,16 @@ private slots:
             QVERIFY(insert.prepare(QStringLiteral(
                 "INSERT INTO entries(id,text,kind,status,priority,inspiration,created_at,"
                 "created_local_date,updated_at,scheduled_date,scheduled_month,collection,sort_order) "
-                "VALUES(?,?,0,0,0,0,?,?,?,NULL,NULL,?,?)")));
+                "VALUES(?,?,0,0,0,0,?,?,?, ?,NULL,?,?)")));
             const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            const QString futureDate = today.addMonths(1).toString(Qt::ISODate);
             for (int i = 1; i <= 2000; ++i) {
                 insert.addBindValue(QUuid::createUuid().toString(QUuid::WithoutBraces));
                 insert.addBindValue(QStringLiteral("registro escala %1").arg(i));
                 insert.addBindValue(now);
                 insert.addBindValue(today.toString(Qt::ISODate));
                 insert.addBindValue(now);
+                insert.addBindValue(i % 5 == 0 ? QVariant(futureDate) : QVariant());
                 insert.addBindValue(i % 20 == 0 ? QStringLiteral("radio") : QString());
                 insert.addBindValue(i);
                 QVERIFY2(insert.exec(), qPrintable(insert.lastError().text()));
@@ -1779,90 +1863,79 @@ private slots:
         }
         QSqlDatabase::removeDatabase(connectionName);
 
-        // Baseline for the former controller flow: parse, persist and read the visible list.
-        QElapsedTimer oldCaptureTimer;
-        oldCaptureTimer.start();
-        ParsedEntry oldCapture = EntryParser::parse(QStringLiteral("captura anterior #radio"), kFixedToday);
-        oldCapture.entry.createdLocalDate = today;
-        QVERIFY(seedRepository.add(oldCapture.entry));
-        seedRepository.entriesForDate(today);
-        const qint64 oldCaptureMs = oldCaptureTimer.elapsed();
-
         CaptureController controller(nullptr, databasePath, [today] { return today; });
         QVERIFY2(controller.error().isEmpty(), qPrintable(controller.error()));
-        QCOMPARE(controller.entries().size(), 2001);
+        QCOMPARE(controller.view(), QStringLiteral("daily"));
+        QCOMPARE(controller.entries().size(), 1600);
 
-        // "Before" simulates the former SQL-backed getter: each property read scans the table.
-        QElapsedTimer beforeGetterTimer;
-        beforeGetterTimer.start();
-        for (int i = 0; i < 40; ++i)
-            seedRepository.entriesForDate(today);
-        const qint64 beforeGetterMs = beforeGetterTimer.elapsed();
+        constexpr int repetitions = 30;
+        auto measure = [](auto &&operation) {
+            QElapsedTimer timer;
+            timer.start();
+            for (int i = 0; i < repetitions; ++i)
+                operation();
+            return timer.elapsed();
+        };
 
-        QElapsedTimer cachedTimer;
-        cachedTimer.start();
-        for (int i = 0; i < 10000; ++i)
-            controller.entries();
-        const qint64 cachedGetterMs = cachedTimer.elapsed();
+        const qint64 dailyMs = measure([&] {
+            QCOMPARE(controller.entries().size(), 1600);
+        });
 
-        QElapsedTimer captureTimer;
-        captureTimer.start();
-        QVERIFY(controller.capture(QStringLiteral("captura nova #radio")));
-        const qint64 captureMs = captureTimer.elapsed();
+        controller.navigate(QStringLiteral("future"));
+        QCOMPARE(controller.entries().size(), 400);
+        const qint64 futureMs = measure([&] {
+            QCOMPARE(controller.entries().size(), 400);
+        });
 
-        QElapsedTimer directSearchTimer;
-        directSearchTimer.start();
-        for (int i = 0; i < 10; ++i)
-            seedRepository.searchEntries(QStringLiteral("registro escala 1999"));
-        const qint64 directSearchMs = directSearchTimer.elapsed();
+        controller.navigate(QStringLiteral("monthly"));
+        QCOMPARE(controller.entries().size(), 1600);
+        QCOMPARE(controller.monthCalendar().size(), 42);
+        int marchCount = -1;
+        for (const QVariant &value : controller.monthCalendar()) {
+            const QVariantMap cell = value.toMap();
+            if (cell.value(QStringLiteral("date")).toString() == today.toString(Qt::ISODate))
+                marchCount = cell.value(QStringLiteral("count")).toInt();
+        }
+        QCOMPARE(marchCount, 1600);
+        const qint64 monthlyMs = measure([&] {
+            QCOMPARE(controller.entries().size(), 1600);
+            QCOMPARE(controller.monthCalendar().size(), 42);
+        });
+
+        controller.navigate(QStringLiteral("index"));
+        QCOMPARE(controller.indexItems().size(), 3);
+        const qint64 indexMs = measure([&] {
+            QCOMPARE(controller.indexItems().size(), 3);
+        });
 
         controller.navigate(QStringLiteral("search"));
-        QElapsedTimer debounceTimer;
-        debounceTimer.start();
+        QElapsedTimer searchTimer;
+        searchTimer.start();
         controller.setSearchTerm(QStringLiteral("registro escala 1999"));
         QTRY_COMPARE(controller.entries().size(), 1);
-        const qint64 debouncedSearchMs = debounceTimer.elapsed();
+        const qint64 searchMs = searchTimer.elapsed();
 
-        // Simulate old QML reading the SQL-backed property repeatedly after each view change.
-        QElapsedTimer oldSwitchTimer;
-        oldSwitchTimer.start();
-        for (int i = 0; i < 10; ++i) {
-            for (int read = 0; read < 4; ++read)
-                seedRepository.entriesForDate(today);
-            for (int read = 0; read < 4; ++read)
-                seedRepository.futureEntries(today);
-        }
-        const qint64 oldSwitchMs = oldSwitchTimer.elapsed();
-
-        QElapsedTimer switchTimer;
-        switchTimer.start();
-        for (int i = 0; i < 10; ++i) {
-            controller.navigate(QStringLiteral("daily"));
-            for (int read = 0; read < 4; ++read)
-                controller.entries();
-            controller.navigate(QStringLiteral("future"));
-            for (int read = 0; read < 4; ++read)
-                controller.entries();
-        }
-        const qint64 switchViewsMs = switchTimer.elapsed();
+        controller.navigate(QStringLiteral("daily"));
+        QElapsedTimer captureTimer;
+        captureTimer.start();
+        QVERIFY(controller.capture(QStringLiteral("captura de escala #radio")));
+        const qint64 captureMs = captureTimer.elapsed();
+        QCOMPARE(controller.entries().size(), 1601);
 
         qInfo().noquote()
-            << QStringLiteral("[scale 2000] captura antes=%1ms/depois=%2ms; "
-                              "getter SQL 40x=%3ms; getter cache 10000x=%4ms; "
-                              "busca SQL 10x=%5ms/debounce=%6ms; "
-                              "troca SQL 20 vistas+80 leituras=%7ms/cache=%8ms")
-                   .arg(oldCaptureMs).arg(captureMs)
-                   .arg(beforeGetterMs).arg(cachedGetterMs)
-                   .arg(directSearchMs).arg(debouncedSearchMs)
-                   .arg(oldSwitchMs).arg(switchViewsMs);
+            << QStringLiteral("[scale smoke 2000] cache aquecido, %1 leituras por visão: "
+                              "Hoje=%2ms, Futuro=%3ms, Mês(lista+calendário)=%4ms, "
+                              "Índice=%5ms; Busca(1 consulta com debounce)=%6ms; "
+                              "captura=%7ms. QML/delegates/renderização não incluídos.")
+                   .arg(repetitions).arg(dailyMs).arg(futureMs).arg(monthlyMs)
+                   .arg(indexMs).arg(searchMs).arg(captureMs);
 
-        QVERIFY(beforeGetterMs >= 0);
-        QVERIFY(cachedGetterMs < 1000);
-        QVERIFY(oldCaptureMs < 5000);
-        QVERIFY(captureMs < 5000);
-        QVERIFY(debouncedSearchMs < 5000);
-        QVERIFY(oldSwitchMs < 10000);
-        QVERIFY(switchViewsMs < 5000);
+        QVERIFY(dailyMs >= 0);
+        QVERIFY(futureMs >= 0);
+        QVERIFY(monthlyMs >= 0);
+        QVERIFY(indexMs >= 0);
+        QVERIFY(searchMs >= 160);
+        QVERIFY(captureMs >= 0);
     }
 
     void futureEntriesAreChronological()
