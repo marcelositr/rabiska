@@ -32,9 +32,9 @@ ApplicationWindow {
         checkable: true
         checked: captureController.view === destination
         Layout.fillWidth: true
-        Layout.preferredHeight: 42
-        leftPadding: 18
-        rightPadding: 8
+        Layout.preferredHeight: theme.sidebarItemHeight
+        leftPadding: theme.sidebarInset
+        rightPadding: theme.space2
         onClicked: captureController.navigate(destination)
         background: Item {
             Rectangle {
@@ -46,12 +46,12 @@ ApplicationWindow {
             }
         }
         contentItem: RowLayout {
-            spacing: 10
+            spacing: theme.space2
             Label {
                 text: sidebarButton.text
                 Layout.fillWidth: true
                 color: sidebarButton.checked ? theme.pen : theme.secondaryInk
-                font.pixelSize: 14
+                font.pixelSize: theme.bodySize
                 font.weight: sidebarButton.checked ? Font.DemiBold : Font.Normal
             }
         }
@@ -94,29 +94,29 @@ ApplicationWindow {
 
     RowLayout {
         anchors.fill: parent
-        anchors.margins: 22
+        anchors.margins: theme.space6
         spacing: 0
 
         Rectangle {
-            Layout.preferredWidth: 184
+            Layout.preferredWidth: theme.sidebarWidth
             Layout.fillHeight: true
             color: theme.sidebarSurface
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.topMargin: 17
-                anchors.bottomMargin: 10
+                anchors.topMargin: theme.space4
+                anchors.bottomMargin: theme.space3
                 spacing: 0
 
                 Column {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 18
-                    Layout.bottomMargin: 28
-                    spacing: 7
+                    Layout.leftMargin: theme.sidebarInset
+                    Layout.bottomMargin: theme.space8
+                    spacing: theme.space2
                     Label {
                         text: qsTr("Rabiska")
                         color: theme.ink
-                        font.pixelSize: 17
+                        font.pixelSize: theme.bodySize
                         font.weight: Font.Medium
                     }
                     Rectangle {
@@ -128,7 +128,7 @@ ApplicationWindow {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 3
+                    spacing: theme.sidebarGap
                     SidebarButton { text: qsTr("Hoje"); destination: "daily" }
                     SidebarButton { text: qsTr("Mês"); destination: "monthly" }
                     SidebarButton { text: qsTr("Futuro"); destination: "future" }
@@ -140,10 +140,10 @@ ApplicationWindow {
 
                 ToolButton {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 8
+                    Layout.leftMargin: theme.space2
                     text: theme.dark ? qsTr("Claro") : qsTr("Escuro")
                     onClicked: themeSettings.mode = theme.dark ? "light" : "dark"
-                    font.pixelSize: 12
+                    font.pixelSize: theme.utilitySize
                     palette.buttonText: theme.secondaryInk
                     background: Item {}
                     contentItem: Label {
@@ -155,10 +155,10 @@ ApplicationWindow {
                 }
                 ToolButton {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 8
+                    Layout.leftMargin: theme.space2
                     text: qsTr("Importar")
                     onClicked: importDialog.open()
-                    font.pixelSize: 12
+                    font.pixelSize: theme.utilitySize
                     palette.buttonText: theme.secondaryInk
                     background: Item {}
                     contentItem: Label {
@@ -170,10 +170,10 @@ ApplicationWindow {
                 }
                 ToolButton {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 8
+                    Layout.leftMargin: theme.space2
                     text: qsTr("Exportar")
                     onClicked: exportDialog.open()
-                    font.pixelSize: 12
+                    font.pixelSize: theme.utilitySize
                     palette.buttonText: theme.secondaryInk
                     background: Item {}
                     contentItem: Label {
@@ -185,16 +185,16 @@ ApplicationWindow {
                 }
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.topMargin: 8
+                    Layout.topMargin: theme.space2
                     height: 1
                     color: theme.rule
                 }
                 ToolButton {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 8
+                    Layout.leftMargin: theme.space2
                     text: qsTr("Desfazer")
                     onClicked: captureController.undo()
-                    font.pixelSize: 12
+                    font.pixelSize: theme.utilitySize
                     palette.buttonText: theme.secondaryInk
                     background: Item {}
                     contentItem: Label {
@@ -206,11 +206,11 @@ ApplicationWindow {
                 }
                 ToolButton {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 8
+                    Layout.leftMargin: theme.space2
                     visible: captureController.view === "daily"
                     text: captureController.showingDiscarded ? qsTr("Ocultar descartados") : qsTr("Ver descartados")
                     onClicked: captureController.toggleDiscarded()
-                    font.pixelSize: 12
+                    font.pixelSize: theme.utilitySize
                     palette.buttonText: theme.secondaryInk
                     background: Item {}
                     contentItem: Label {
@@ -236,11 +236,11 @@ ApplicationWindow {
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 34
-                anchors.rightMargin: 30
-                anchors.topMargin: 24
-                anchors.bottomMargin: 16
-                spacing: 10
+                anchors.leftMargin: theme.pageLeftInset
+                anchors.rightMargin: theme.pageRightInset
+                anchors.topMargin: theme.pageTopInset
+                anchors.bottomMargin: theme.pageBottomInset
+                spacing: theme.space2
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -250,7 +250,7 @@ ApplicationWindow {
                         color: theme.ink
                         text: {
                             if (captureController.view === "daily")
-                                return Qt.formatDate(new Date(), "dddd, d 'de' MMMM 'de' yyyy")
+                                return Qt.formatDate(new Date(), "dddd, d 'de' MMMM 'de' yyyy", Qt.locale("pt_BR"))
                             if (captureController.view === "monthly")
                                 return captureController.monthLabel
                             if (captureController.view === "future")
@@ -262,7 +262,7 @@ ApplicationWindow {
                             const items = captureController.entries
                             return items.length > 0 ? "#" + items[0].collection : qsTr("Coleção")
                         }
-                        font.pixelSize: 23
+                        font.pixelSize: theme.titleSize
                         font.weight: Font.DemiBold
                     }
                     ToolButton {
@@ -270,7 +270,7 @@ ApplicationWindow {
                         text: "‹"
                         onClicked: captureController.previousMonth()
                         palette.buttonText: theme.secondaryInk
-                        font.pixelSize: 20
+                        font.pixelSize: theme.captureSize
                         background: Item {}
                     }
                     ToolButton {
@@ -278,7 +278,7 @@ ApplicationWindow {
                         text: "›"
                         onClicked: captureController.nextMonth()
                         palette.buttonText: theme.secondaryInk
-                        font.pixelSize: 20
+                        font.pixelSize: theme.captureSize
                         background: Item {}
                     }
                 }
@@ -309,19 +309,19 @@ ApplicationWindow {
                         text: "›"
                         color: theme.secondaryInk
                         font.family: "monospace"
-                        font.pixelSize: 20
+                        font.pixelSize: theme.captureSize
                         Layout.preferredWidth: 28
                         horizontalAlignment: Text.AlignHCenter
                     }
                     TextField {
                         id: captureField
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 56
+                        Layout.preferredHeight: theme.captureHeight
                         placeholderText: qsTr("Escreva e aperte Enter")
                         focus: true
                         selectByMouse: true
                         color: theme.ink
-                        font.pixelSize: 20
+                        font.pixelSize: theme.captureSize
                         background: Item {
                             Rectangle {
                                 anchors.left: parent.left
@@ -352,7 +352,7 @@ ApplicationWindow {
                             horizontalAlignment: Text.AlignHCenter
                             text: modelData
                             color: theme.secondaryInk
-                            font.pixelSize: 11
+                            font.pixelSize: theme.calendarSize
                         }
                     }
                 }
@@ -360,12 +360,12 @@ ApplicationWindow {
                 GridView {
                     id: calendarGrid
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 204
+                    Layout.preferredHeight: theme.calendarHeight
                     visible: captureController.view === "monthly"
                     interactive: false
                     clip: true
                     cellWidth: width / 7
-                    cellHeight: 34
+                    cellHeight: theme.calendarCellHeight
                     model: captureController.monthCalendar
                     delegate: Item {
                         required property var modelData
@@ -373,8 +373,8 @@ ApplicationWindow {
                         height: calendarGrid.cellHeight
                         Rectangle {
                             anchors.centerIn: parent
-                            width: 27
-                            height: 27
+                            width: theme.calendarDayDiameter
+                            height: theme.calendarDayDiameter
                             radius: 14
                             color: "transparent"
                             border.width: modelData.today ? 1.5 : 0
@@ -383,19 +383,19 @@ ApplicationWindow {
                         Text {
                             anchors.left: parent.left
                             anchors.top: parent.top
-                            anchors.margins: 5
+                            anchors.margins: theme.space1
                             text: modelData.day
                             color: modelData.today ? theme.pen : theme.ink
-                            font.pixelSize: 11
+                            font.pixelSize: theme.calendarSize
                             font.weight: modelData.today ? Font.DemiBold : Font.Normal
                         }
                         Text {
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
-                            anchors.margins: 5
+                            anchors.margins: theme.space1
                             text: modelData.count > 0 ? String(modelData.count) : ""
                             color: theme.secondaryInk
-                            font.pixelSize: 10
+                            font.pixelSize: theme.metadataSize
                         }
                     }
                 }
@@ -411,7 +411,7 @@ ApplicationWindow {
                     delegate: Item {
                         required property var modelData
                         width: indexList.width
-                        height: 42
+                        height: theme.indexRowHeight
                         Rectangle {
                             anchors.bottom: parent.bottom
                             width: parent.width
@@ -442,7 +442,7 @@ ApplicationWindow {
                                 text: modelData.count
                                 color: theme.secondaryInk
                                 font.family: "monospace"
-                                font.pixelSize: 11
+                                font.pixelSize: theme.calendarSize
                             }
                         }
                     }
@@ -461,12 +461,12 @@ ApplicationWindow {
                         id: entryRow
                         required property var modelData
                         width: entryList.width
-                        height: modelData.is_ghost === true ? 42 : 46
+                        height: modelData.is_ghost === true ? theme.ghostLineHeight : theme.lineHeight
 
                         HoverHandler { id: rowHover }
 
                         Rectangle {
-                            x: captureController.view === "monthly" ? 112 : 52
+                            x: captureController.view === "monthly" ? theme.monthlyDateColumn : theme.dailyMarkerColumn
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
                             width: 1
@@ -486,7 +486,7 @@ ApplicationWindow {
                             text: qsTr("↳ Migrado: ") + modelData.text + "  (" + modelData.ghost_location + ")"
                             onClicked: captureController.openEntry(modelData.id)
                             palette.buttonText: theme.secondaryInk
-                            font.pixelSize: 12
+                            font.pixelSize: theme.utilitySize
                             background: Item {}
                             contentItem: Label {
                                 text: parent.text
@@ -499,11 +499,11 @@ ApplicationWindow {
 
                         RowLayout {
                             anchors.fill: parent
-                            spacing: 7
+                            spacing: theme.space2
                             visible: modelData.is_ghost !== true
 
                             ToolButton {
-                                Layout.preferredWidth: captureController.view === "monthly" ? 108 : 48
+                                Layout.preferredWidth: captureController.view === "monthly" ? theme.monthlyDateColumn : theme.markerWidth
                                 text: captureController.view === "monthly"
                                       ? (modelData.active_date || "") + "\n" + (modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
                                       : (modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
@@ -511,7 +511,7 @@ ApplicationWindow {
                                 onClicked: captureController.complete(modelData.id)
                                 palette.buttonText: modelData.status === 1 ? theme.secondaryInk : theme.pen
                                 font.family: "monospace"
-                                font.pixelSize: captureController.view === "monthly" ? 9 : 14
+                                font.pixelSize: captureController.view === "monthly" ? theme.metadataSize : theme.bodySize
                                 background: Item {}
                                 contentItem: Text {
                                     text: parent.text
@@ -540,7 +540,7 @@ ApplicationWindow {
                                 visible: modelData.overdue
                                 text: qsTr("Vencida")
                                 color: theme.error
-                                font.pixelSize: 11
+                                font.pixelSize: theme.calendarSize
                             }
 
                             TextField {
@@ -564,14 +564,14 @@ ApplicationWindow {
                                 text: "#" + modelData.collection
                                 color: theme.secondaryInk
                                 font.family: "monospace"
-                                font.pixelSize: 10
+                                font.pixelSize: theme.metadataSize
                             }
                             Label {
                                 visible: modelData.scheduled_date.length > 0 || modelData.scheduled_month.length > 0
                                 text: ">" + (modelData.scheduled_date || modelData.scheduled_month)
                                 color: theme.secondaryInk
                                 font.family: "monospace"
-                                font.pixelSize: 10
+                                font.pixelSize: theme.metadataSize
                             }
                             ToolButton {
                                 visible: rowHover.hovered || rowEditor.activeFocus
@@ -603,7 +603,7 @@ ApplicationWindow {
                              (captureController.view === "index" ? captureController.indexItems.length === 0 : captureController.entries.length === 0)
                     text: qsTr("Nada aqui ainda. Rabiska a primeira linha.")
                     color: theme.secondaryInk
-                    font.pixelSize: 14
+                    font.pixelSize: theme.bodySize
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
