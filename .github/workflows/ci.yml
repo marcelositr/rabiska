@@ -1,5 +1,5 @@
 name: CI
-# Run build, tests and the QML smoke on every push and pull request.
+# Every pushed commit and pull request runs the complete build, tests and QML smoke.
 
 on:
   push:
