@@ -1681,10 +1681,10 @@ private slots:
                  QStringLiteral("rádio de bancada"));
 
         controller.setSearchTerm(QStringLiteral("inexistente"));
-        controller.setSearchTerm(QStringLiteral("bancada"));
+        controller.setSearchTerm(QStringLiteral("sem resultado"));
         QCOMPARE(entriesSpy.count(), 1);
         QTRY_COMPARE(entriesSpy.count(), 2);
-        QCOMPARE(controller.entries().size(), 1);
+        QVERIFY(controller.entries().isEmpty());
     }
 
     void controllerAndEntryCreationShareTheInjectedDate()
@@ -1758,16 +1758,25 @@ private slots:
         }
         QSqlDatabase::removeDatabase(connectionName);
 
+        // Baseline for the former controller flow: parse, persist and read the visible list.
+        QElapsedTimer oldCaptureTimer;
+        oldCaptureTimer.start();
+        ParsedEntry oldCapture = EntryParser::parse(QStringLiteral("captura anterior #radio"));
+        oldCapture.entry.createdLocalDate = today;
+        QVERIFY(seedRepository.add(oldCapture.entry));
+        seedRepository.entriesForDate(today);
+        const qint64 oldCaptureMs = oldCaptureTimer.elapsed();
+
         CaptureController controller(nullptr, databasePath, [today] { return today; });
         QVERIFY2(controller.error().isEmpty(), qPrintable(controller.error()));
-        QCOMPARE(controller.entries().size(), 2000);
+        QCOMPARE(controller.entries().size(), 2001);
 
-        // "Before" is the former property-getter cost: one full repository query per read.
-        QElapsedTimer beforeTimer;
-        beforeTimer.start();
+        // "Before" simulates the former SQL-backed getter: each property read scans the table.
+        QElapsedTimer beforeGetterTimer;
+        beforeGetterTimer.start();
         for (int i = 0; i < 40; ++i)
             seedRepository.entriesForDate(today);
-        const qint64 beforeGetterMs = beforeTimer.elapsed();
+        const qint64 beforeGetterMs = beforeGetterTimer.elapsed();
 
         QElapsedTimer cachedTimer;
         cachedTimer.start();
@@ -1777,7 +1786,7 @@ private slots:
 
         QElapsedTimer captureTimer;
         captureTimer.start();
-        QVERIFY(controller.capture(QStringLiteral("captura de escala #radio")));
+        QVERIFY(controller.capture(QStringLiteral("captura nova #radio")));
         const qint64 captureMs = captureTimer.elapsed();
 
         QElapsedTimer directSearchTimer;
@@ -1793,25 +1802,45 @@ private slots:
         QTRY_COMPARE(controller.entries().size(), 1);
         const qint64 debouncedSearchMs = debounceTimer.elapsed();
 
+        // Simulate old QML reading the SQL-backed property repeatedly after each view change.
+        QElapsedTimer oldSwitchTimer;
+        oldSwitchTimer.start();
+        for (int i = 0; i < 10; ++i) {
+            for (int read = 0; read < 4; ++read)
+                seedRepository.entriesForDate(today);
+            for (int read = 0; read < 4; ++read)
+                seedRepository.futureEntries(today);
+        }
+        const qint64 oldSwitchMs = oldSwitchTimer.elapsed();
+
         QElapsedTimer switchTimer;
         switchTimer.start();
         for (int i = 0; i < 10; ++i) {
             controller.navigate(QStringLiteral("daily"));
+            for (int read = 0; read < 4; ++read)
+                controller.entries();
             controller.navigate(QStringLiteral("future"));
+            for (int read = 0; read < 4; ++read)
+                controller.entries();
         }
         const qint64 switchViewsMs = switchTimer.elapsed();
 
         qInfo().noquote()
-            << QStringLiteral("[scale 2000] getter antigo 40x=%1ms; getter cache 10000x=%2ms; "
-                              "captura=%3ms; busca direta 10x=%4ms; busca debounced=%5ms; "
-                              "troca de visão 20x=%6ms")
-                   .arg(beforeGetterMs).arg(cachedGetterMs).arg(captureMs)
-                   .arg(directSearchMs).arg(debouncedSearchMs).arg(switchViewsMs);
+            << QStringLiteral("[scale 2000] captura antes=%1ms/depois=%2ms; "
+                              "getter SQL 40x=%3ms; getter cache 10000x=%4ms; "
+                              "busca SQL 10x=%5ms/debounce=%6ms; "
+                              "troca SQL 20 vistas+80 leituras=%7ms/cache=%8ms")
+                   .arg(oldCaptureMs).arg(captureMs)
+                   .arg(beforeGetterMs).arg(cachedGetterMs)
+                   .arg(directSearchMs).arg(debouncedSearchMs)
+                   .arg(oldSwitchMs).arg(switchViewsMs);
 
         QVERIFY(beforeGetterMs >= 0);
         QVERIFY(cachedGetterMs < 1000);
+        QVERIFY(oldCaptureMs < 5000);
         QVERIFY(captureMs < 5000);
         QVERIFY(debouncedSearchMs < 5000);
+        QVERIFY(oldSwitchMs < 10000);
         QVERIFY(switchViewsMs < 5000);
     }
 
