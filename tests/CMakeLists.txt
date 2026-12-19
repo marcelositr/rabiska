@@ -1,5 +1,6 @@
 qt_add_executable(rabiska-tests
     smoke_test.cpp
+    ../src/CollectionFavorites.cpp
     ../src/Entry.cpp
     ../src/EntryParser.cpp
     ../src/EntryRepository.cpp
