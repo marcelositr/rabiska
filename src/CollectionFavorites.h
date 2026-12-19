@@ -16,6 +16,7 @@ public:
 
     Q_INVOKABLE void toggleFavorite(const QString &collection);
     Q_INVOKABLE QVariantList indexRows(const QVariantList &items) const;
+    Q_INVOKABLE bool isFavorite(const QString &collection) const;
 
 signals:
     void favoritesChanged();
