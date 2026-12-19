@@ -98,17 +98,31 @@ ApplicationWindow {
         indexRows = collectionFavorites.indexRows(captureController.indexItems)
     }
 
+    function findEntryEditor(item) {
+        if (!item)
+            return null
+        if (item.objectName === "rowEditor")
+            return item
+        for (let i = 0; i < item.children.length; ++i) {
+            const found = findEntryEditor(item.children[i])
+            if (found)
+                return found
+        }
+        return null
+    }
+
     function focusActiveEntryEditor() {
         entryList.forceLayout()
         if (entryList.count > 0)
             entryList.positionViewAtIndex(0, ListView.Beginning)
         const row = entryList.itemAtIndex(0)
-        if (!row || !row.editor || !row.editor.visible)
+        const editor = findEntryEditor(row)
+        if (!editor || !editor.visible)
             return false
-        activeEntryEditor = row.editor
+        activeEntryEditor = editor
         Qt.callLater(function() {
-            if (entryList.itemAtIndex(0) === row && row.editor.visible)
-                row.editor.forceActiveFocus()
+            if (entryList.itemAtIndex(0) === row && editor.visible)
+                editor.forceActiveFocus()
         })
         return true
     }
@@ -779,7 +793,6 @@ ApplicationWindow {
                     delegate: Item {
                         id: entryRow
                         required property var modelData
-                        property var editor: rowEditor
                         width: entryList.width
                         height: modelData.is_ghost === true ? theme.ghostLineHeight : Math.max(theme.lineHeight, rowEditor.contentHeight + 8)
 
