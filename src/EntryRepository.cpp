@@ -286,6 +286,13 @@ EntryRepository::~EntryRepository()
 bool EntryRepository::isOpen() const { return m_database.isOpen() && m_initialized; }
 QString EntryRepository::errorString() const { return m_error; }
 
+bool EntryRepository::entryById(const QString &id, Entry *entry) const
+{
+    if (id.trimmed().isEmpty() || !entry)
+        return false;
+    return readEntryById(id, entry);
+}
+
 QDate EntryRepository::today() const
 {
     return m_todayProvider ? m_todayProvider() : QDate::currentDate();

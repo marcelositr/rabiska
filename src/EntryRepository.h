@@ -18,6 +18,7 @@ public:
 
     bool isOpen() const;
     QString errorString() const;
+    bool entryById(const QString &id, Entry *entry) const;
     bool add(const Entry &entry);
     bool update(const Entry &entry, const QString &action = QStringLiteral("edited"));
     bool setStatus(const QString &id, EntryStatus status);

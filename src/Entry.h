@@ -23,5 +23,6 @@ struct Entry {
     qint64 sortOrder = 0;
 
     static Entry create(const QString &text);
+    static Entry create(const QString &text, const QDate &createdLocalDate);
     QString activeDate() const;
 };

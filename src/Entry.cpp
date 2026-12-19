@@ -4,12 +4,17 @@
 
 Entry Entry::create(const QString &content)
 {
+    return create(content, QDate::currentDate());
+}
+
+Entry Entry::create(const QString &content, const QDate &createdLocalDate)
+{
     Entry entry;
     entry.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     entry.text = content;
     entry.createdAt = QDateTime::currentMSecsSinceEpoch();
     entry.updatedAt = entry.createdAt;
-    entry.createdLocalDate = QDate::currentDate();
+    entry.createdLocalDate = createdLocalDate;
     return entry;
 }
 
