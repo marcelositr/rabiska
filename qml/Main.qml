@@ -75,16 +75,101 @@ ApplicationWindow {
     Dialog {
         id: scheduleDialog
         modal: true
-        title: qsTr("Agendar ou migrar")
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        width: 420
+        padding: theme.space4
+        anchors.centerIn: Overlay.overlay
+        standardButtons: Dialog.NoButton
         property string entryId: ""
-        contentItem: TextField {
-            id: scheduleField
-            placeholderText: qsTr("YYYY-MM ou YYYY-MM-DD")
-            selectByMouse: true
+
+        header: Label {
+            leftPadding: theme.space2
+            rightPadding: theme.space2
+            topPadding: theme.space2
+            text: qsTr("Agendar ou migrar")
+            color: theme.ink
+            font.pixelSize: theme.titleSize
+            font.weight: Font.DemiBold
         }
+
+        contentItem: ColumnLayout {
+            spacing: theme.space2
+
+            TextField {
+                id: scheduleField
+                Layout.fillWidth: true
+                Layout.preferredHeight: theme.captureHeight
+                placeholderText: qsTr("2027-02 ou 2027-02-14")
+                selectByMouse: true
+                color: theme.ink
+                font.family: "monospace"
+                font.pixelSize: theme.bodySize
+                background: Rectangle {
+                    color: theme.paper
+                    border.color: scheduleField.activeFocus ? theme.pen : theme.rule
+                    border.width: scheduleField.activeFocus ? 2 : 1
+                    radius: 2
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Use ano-mês ou uma data completa.")
+                color: theme.secondaryInk
+                font.pixelSize: theme.utilitySize
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        footer: RowLayout {
+            anchors.fill: parent
+            anchors.margins: theme.space2
+            spacing: theme.space2
+
+            Item { Layout.fillWidth: true }
+
+            Button {
+                text: qsTr("Cancelar")
+                Layout.preferredHeight: theme.sidebarItemHeight
+                onClicked: scheduleDialog.reject()
+                background: Rectangle {
+                    color: theme.surface
+                    border.color: theme.rule
+                    radius: 2
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: theme.ink
+                    font.pixelSize: theme.bodySize
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+
+            Button {
+                id: scheduleDialogButton
+                text: qsTr("Agendar")
+                highlighted: true
+                Layout.preferredHeight: theme.sidebarItemHeight
+                onClicked: scheduleDialog.accept()
+                background: Rectangle {
+                    color: scheduleDialogButton.highlighted ? theme.pen : theme.surface
+                    border.color: theme.pen
+                    radius: 2
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: theme.paper
+                    font.pixelSize: theme.bodySize
+                    font.weight: Font.DemiBold
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+        }
+
         onAccepted: captureController.schedule(entryId, scheduleField.text.trim())
         onOpened: scheduleField.forceActiveFocus()
+
         background: Rectangle {
             color: theme.surface
             border.color: theme.rule
