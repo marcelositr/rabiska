@@ -101,6 +101,18 @@ private slots:
                                       QStringLiteral("Alpha"), QStringLiteral("zebra"),
                                       QStringLiteral("Meses"), QStringLiteral("2027-01"),
                                       QStringLiteral("2027-03")}));
+
+        for (const QVariant &row : rows) {
+            const QVariantMap item = row.toMap();
+            QVERIFY(item.contains(QStringLiteral("type")));
+            QVERIFY(item.contains(QStringLiteral("title")));
+            QVERIFY(item.contains(QStringLiteral("name")));
+            QVERIFY(item.contains(QStringLiteral("count")));
+            if (item.value(QStringLiteral("type")).toString() == QStringLiteral("section")) {
+                QVERIFY(item.value(QStringLiteral("name")).toString().isEmpty());
+                QCOMPARE(item.value(QStringLiteral("count")).toInt(), 0);
+            }
+        }
         QCOMPARE(rows.at(1).toMap().value(QStringLiteral("count")).toInt(), 3);
 
         favorites.toggleFavorite(QStringLiteral("radio"));
