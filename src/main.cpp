@@ -166,7 +166,25 @@ int main(int argc, char *argv[])
                 return;
             }
             if (smokeElapsed.elapsed() > 5000) {
-                failSmoke(QStringLiteral("timeout aguardando condição do smoke, etapa %1.").arg(state));
+                const int indexCount = indexList ? indexList->property("count").toInt() : -1;
+                const bool indexVisible = indexList && indexList->property("visible").toBool();
+                const QVariantList modelRows = rootObject
+                    ? rootObject->property("indexRows").toList() : QVariantList{};
+                QObject *contentItem = indexList
+                    ? indexList->property("contentItem").value<QObject *>() : nullptr;
+                const int renderedSections = contentItem
+                    ? contentItem->findChildren<QObject *>(
+                          QStringLiteral("indexSectionDelegate"), Qt::FindChildrenRecursively).size()
+                    : -1;
+                failSmoke(QStringLiteral(
+                    "timeout no smoke, etapa %1: view=%2, indexVisible=%3, modelRows=%4, "
+                    "listCount=%5, renderedSections=%6.")
+                    .arg(state)
+                    .arg(controller.view())
+                    .arg(indexVisible)
+                    .arg(modelRows.size())
+                    .arg(indexCount)
+                    .arg(renderedSections));
                 return;
             }
 
@@ -217,8 +235,11 @@ int main(int argc, char *argv[])
                 return;
 
             case 2: {
-                const auto sections = rootObject->findChildren<QObject *>(
-                    QStringLiteral("indexSectionLabel"), Qt::FindChildrenRecursively);
+                QObject *contentItem = indexList->property("contentItem").value<QObject *>();
+                const auto sections = contentItem
+                    ? contentItem->findChildren<QObject *>(
+                          QStringLiteral("indexSectionDelegate"), Qt::FindChildrenRecursively)
+                    : QList<QObject *>{};
                 if (controller.view() != QStringLiteral("index")
                     || !indexList->property("visible").toBool()
                     || indexList->property("count").toInt() < 4

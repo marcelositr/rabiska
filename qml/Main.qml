@@ -511,6 +511,7 @@ ApplicationWindow {
 
                     delegate: Item {
                         required property var modelData
+                        objectName: modelData.type === "section" ? "indexSectionDelegate" : "indexEntryDelegate"
                         width: indexList.width
                         height: modelData.type === "section" ? 28 : theme.indexRowHeight
 
