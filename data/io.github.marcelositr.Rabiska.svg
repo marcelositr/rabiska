@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
   <rect x="14" y="9" width="100" height="110" rx="9" fill="#FAF6EE" stroke="#D8CCBA" stroke-width="3"/>
   <path d="M25 35H103M25 52H103M25 69H103M25 86H103M25 103H103" fill="none" stroke="#E4DACA" stroke-width="2"/>
   <path d="M39 26V105" fill="none" stroke="#C66B61" stroke-width="2" opacity=".8"/>
