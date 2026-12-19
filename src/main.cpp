@@ -7,9 +7,22 @@
 #include <QSettings>
 #include <QTimer>
 #include <QUrl>
+#include <cstdio>
 
 #include <QObject>
 #include <QString>
+
+namespace {
+bool smokeWarningSeen = false;
+
+void smokeMessageHandler(QtMsgType type, const QMessageLogContext &, const QString &message)
+{
+    if (type == QtWarningMsg)
+        smokeWarningSeen = true;
+    const QByteArray bytes = message.toLocal8Bit();
+    std::fprintf(stderr, "%s\\n", bytes.constData());
+}
+}
 
 class ThemeSettings final : public QObject
 {
@@ -49,6 +62,9 @@ private:
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
+    const bool smokeMode = qEnvironmentVariableIsSet("RABISKA_CI_SMOKE");
+    if (smokeMode)
+        qInstallMessageHandler(smokeMessageHandler);
     QGuiApplication::setOrganizationName(QStringLiteral("Rabiska"));
     QGuiApplication::setApplicationName(QStringLiteral("Rabiska"));
 
@@ -68,8 +84,17 @@ int main(int argc, char *argv[])
 
     engine.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
 
-    if (qEnvironmentVariableIsSet("RABISKA_CI_SMOKE"))
-        QTimer::singleShot(300, &app, &QCoreApplication::quit);
+    if (smokeMode) {
+        controller.capture(QStringLiteral("~ CI smoke #ci-index"));
+        controller.navigate(QStringLiteral("index"));
+        collectionFavorites.toggleFavorite(QStringLiteral("ci-index"));
+        QTimer::singleShot(150, [&collectionFavorites] {
+            collectionFavorites.toggleFavorite(QStringLiteral("ci-index"));
+        });
+        QTimer::singleShot(400, [&app] {
+            app.exit(smokeWarningSeen ? 2 : 0);
+        });
+    }
 
     return app.exec();
 }
