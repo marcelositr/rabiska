@@ -699,6 +699,7 @@ ApplicationWindow {
                         }
 
                         RowLayout {
+                            objectName: modelData.type === "section" ? "" : "indexEntryRowLayout"
                             anchors.fill: parent
                             visible: modelData.type !== "section"
                             spacing: theme.space1
