@@ -99,12 +99,18 @@ ApplicationWindow {
     }
 
     function focusActiveEntryEditor() {
+        entryList.forceLayout()
+        if (entryList.count > 0)
+            entryList.positionViewAtIndex(0, ListView.Beginning)
         const row = entryList.itemAtIndex(0)
         if (!row || !row.editor || !row.editor.visible)
             return false
         activeEntryEditor = row.editor
-        row.editor.forceActiveFocus()
-        return row.editor.activeFocus
+        Qt.callLater(function() {
+            if (entryList.itemAtIndex(0) === row && row.editor.visible)
+                row.editor.forceActiveFocus()
+        })
+        return true
     }
 
     Connections {
@@ -761,6 +767,7 @@ ApplicationWindow {
 
                 ListView {
                     id: entryList
+                    objectName: "entryList"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     visible: captureController.view !== "index"

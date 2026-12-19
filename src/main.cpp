@@ -192,6 +192,7 @@ int main(int argc, char *argv[])
         QObject *scheduleField = nullptr;
         QObject *rowEditor = nullptr;
         QObject *indexList = nullptr;
+        QObject *entryList = nullptr;
         QObject *scheduleDialog = nullptr;
         QObject *todayButton = nullptr;
         QObject *indexButton = nullptr;
@@ -238,16 +239,23 @@ int main(int argc, char *argv[])
                           .arg(rowEditor->property("focus").toBool())
                           .arg(rowEditor->property("activeFocus").toBool())
                     : QStringLiteral("rowEditor=null");
+                const QString entryListState = entryList
+                    ? QStringLiteral("entryList count=%1 visible=%2 height=%3")
+                          .arg(entryList->property("count").toInt())
+                          .arg(entryList->property("visible").toBool())
+                          .arg(entryList->property("height").toDouble())
+                    : QStringLiteral("entryList=null");
                 failSmoke(QStringLiteral(
                     "timeout no smoke, etapa %1: view=%2, indexVisible=%3, modelRows=%4, "
-                    "listCount=%5, renderedSections=%6, %7.")
+                    "indexCount=%5, renderedSections=%6, %7, %8.")
                     .arg(state)
                     .arg(controller.view())
                     .arg(indexVisible)
                     .arg(modelRows.size())
                     .arg(indexCount)
                     .arg(renderedSections)
-                    .arg(editorState));
+                    .arg(editorState)
+                    .arg(entryListState));
                 return;
             }
 
@@ -258,6 +266,7 @@ int main(int argc, char *argv[])
                 scheduleField = rootObject->findChild<QObject *>(QStringLiteral("scheduleField"));
                 rowEditor = rootObject->findChild<QObject *>(QStringLiteral("rowEditor"));
                 indexList = rootObject->findChild<QObject *>(QStringLiteral("indexList"));
+                entryList = rootObject->findChild<QObject *>(QStringLiteral("entryList"));
                 scheduleDialog = rootObject->findChild<QObject *>(QStringLiteral("scheduleDialog"));
                 todayButton = rootObject->findChild<QObject *>(QStringLiteral("sidebar-daily"));
                 indexButton = rootObject->findChild<QObject *>(QStringLiteral("sidebar-index"));
