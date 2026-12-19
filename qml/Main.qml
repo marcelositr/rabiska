@@ -75,13 +75,6 @@ ApplicationWindow {
     property int renderedIndexSectionCount: 0
 
     Shortcut {
-        sequence: "Ctrl+Z"
-        context: Qt.WindowShortcut
-        enabled: !scheduleDialog.visible && !exportDialog.visible && !importDialog.visible
-        onActivated: captureController.undo()
-    }
-
-    Shortcut {
         sequence: "Ctrl+L"
         context: Qt.WindowShortcut
         enabled: !scheduleDialog.visible && !exportDialog.visible && !importDialog.visible
@@ -426,7 +419,7 @@ ApplicationWindow {
                 Label {
                     Layout.fillWidth: true
                     Layout.leftMargin: theme.space2
-                    text: qsTr("Ctrl+L captura · Ctrl+F busca · Ctrl+Z desfaz")
+                    text: qsTr("Ctrl+L captura · Ctrl+F busca · Ctrl+Z desfaz registro")
                     color: theme.secondaryInk
                     font.pixelSize: 10
                     elide: Text.ElideRight
@@ -861,6 +854,7 @@ ApplicationWindow {
 
                             TextArea {
                                 id: rowEditor
+                                objectName: "rowEditor"
                                 Layout.fillWidth: true
                                 Layout.minimumHeight: theme.lineHeight - 8
                                 Layout.preferredHeight: Math.max(theme.lineHeight - 8, contentHeight + topPadding + bottomPadding)
@@ -993,7 +987,7 @@ ApplicationWindow {
 
     onActiveChanged: {
         if (active)
-            captureController.refreshToday()
+            captureController.refresh()
     }
 
     Component.onCompleted: captureField.forceActiveFocus()
