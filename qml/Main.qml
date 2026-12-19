@@ -74,7 +74,6 @@ ApplicationWindow {
 
     property var indexRows: []
     property var activeEntryEditor: null
-    property int renderedIndexSectionCount: 0
 
     Shortcut {
         sequence: "Ctrl+L"
@@ -665,14 +664,6 @@ ApplicationWindow {
                     delegate: Item {
                         required property var modelData
                         objectName: modelData.type === "section" ? "indexSectionDelegate" : "indexEntryDelegate"
-                        Component.onCompleted: {
-                            if (modelData.type === "section")
-                                window.renderedIndexSectionCount += 1
-                        }
-                        Component.onDestruction: {
-                            if (modelData.type === "section")
-                                window.renderedIndexSectionCount -= 1
-                        }
                         width: indexList.width
                         height: modelData.type === "section" ? 28 : theme.indexRowHeight
 
@@ -699,13 +690,11 @@ ApplicationWindow {
                         }
 
                         RowLayout {
-                            objectName: modelData.type === "section" ? "" : "indexEntryRowLayout"
                             anchors.fill: parent
                             visible: modelData.type !== "section"
                             spacing: theme.space1
 
                             ToolButton {
-                                objectName: "indexNameButton"
                                 Layout.fillWidth: true
                                 text: modelData.type === "month"
                                       ? "▦ " + String(modelData.name || "")
@@ -733,7 +722,6 @@ ApplicationWindow {
         }
 
                             Label {
-                                objectName: modelData.type === "section" ? "" : "indexCountLabel"
                                 Layout.preferredWidth: 48
                                 Layout.minimumWidth: 48
                                 Layout.maximumWidth: 48
@@ -745,14 +733,12 @@ ApplicationWindow {
                             }
 
                             Item {
-                                objectName: modelData.type === "section" ? "" : "indexFavoriteSlot"
                                 Layout.preferredWidth: 28
                                 Layout.minimumWidth: 28
                                 Layout.maximumWidth: 28
                                 Layout.preferredHeight: theme.indexRowHeight
 
                                 ToolButton {
-                                    objectName: "indexFavoriteButton"
                                     anchors.fill: parent
                                     visible: modelData.type === "collection"
                                     enabled: modelData.type === "collection" && String(modelData.name || "").length > 0
