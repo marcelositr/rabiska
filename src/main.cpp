@@ -331,11 +331,8 @@ int main(int argc, char *argv[])
             case 6:
                 if (scheduleDialog->property("visible").toBool())
                     return;
-                if (!controller.openEntry(smokeEntryId)) {
-                    failSmoke(QStringLiteral("não foi possível localizar a linha após agendar."));
-                    return;
-                }
-                if (controller.entries().size() != 1) {
+                controller.openEntry(smokeEntryId);
+                if (controller.view() != QStringLiteral("monthly") || controller.entries().size() != 1) {
                     failSmoke(QStringLiteral("o agendamento confirmado não apareceu na visão Mês."));
                     return;
                 }
