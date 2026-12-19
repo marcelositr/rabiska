@@ -423,6 +423,14 @@ ApplicationWindow {
 
             FocusOverlay {}
         }
+                Label {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: theme.space2
+                    text: qsTr("Ctrl+L captura · Ctrl+F busca · Ctrl+Z desfaz")
+                    color: theme.secondaryInk
+                    font.pixelSize: 10
+                    elide: Text.ElideRight
+                }
                 ToolButton {
                     Layout.fillWidth: true
                     Layout.leftMargin: theme.space2
@@ -762,7 +770,7 @@ ApplicationWindow {
                         id: entryRow
                         required property var modelData
                         width: entryList.width
-                        height: modelData.is_ghost === true ? theme.ghostLineHeight : Math.max(theme.lineHeight, rowEditor.implicitHeight + 8)
+                        height: modelData.is_ghost === true ? theme.ghostLineHeight : Math.max(theme.lineHeight, Math.min(136, rowEditor.contentHeight + 8))
 
                         HoverHandler { id: rowHover }
 

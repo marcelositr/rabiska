@@ -386,6 +386,7 @@ bool CaptureController::capture(const QString &line)
         return true;
 
     ParsedEntry parsed = EntryParser::parse(line);
+    // EntryParser remains date-agnostic; the controller stamps the exact injected TodayProvider value.
     parsed.entry.createdLocalDate = m_repository.today();
     const QString destination = !parsed.entry.scheduledDate.isEmpty()
         ? parsed.entry.scheduledDate

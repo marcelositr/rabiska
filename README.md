@@ -54,6 +54,14 @@ Regras importantes: marcadores de tipo precisam ser tokens isolados e somente um
 
 Aperte Enter para persistir a linha e preparar a próxima captura.
 
+## Teclado
+
+- **Ctrl+L**: voltar o foco para a captura.
+- **Ctrl+F**: abrir a Busca e focar o campo de pesquisa.
+- **Ctrl+Z**: desfazer a última alteração.
+- **Enter** no diálogo de agendamento: confirmar o destino.
+- **Esc** no diálogo: cancelar sem gravar.
+
 ## Stack
 
 - C++20

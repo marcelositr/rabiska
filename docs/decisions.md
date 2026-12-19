@@ -75,3 +75,13 @@ Decisões fechadas antes da implementação da Fatia 1.
 - O smoke só é ativado por RABISKA_CI_SMOKE=1. Antes da inicialização do Qt, isola HOME e os diretórios XDG em uma pasta temporária; banco e QSettings de tema/favoritos ficam no ambiente temporário.
 - O smoke falha em QtWarningMsg e QtCriticalMsg e só termina com sucesso após confirmar janela, campo de captura, navegação Hoje/Índice, seções de índice renderizadas e abertura/fechamento do diálogo por condição observável com timeout.
 - A exportação lê Entries e History em uma única transação de leitura SQLite antes de gravar o arquivo, garantindo snapshot consistente durante gravações concorrentes.
+
+## Estrutura, cache e teclado
+
+- 2026-12-19: CaptureController mantém snapshots em memória para entries, indexItems e monthCalendar. Os getters de propriedades não executam SQL; cache de Índice e calendário só é atualizado quando a visão correspondente está ativa, e os sinais só notificam diferenças efetivas.
+- A busca atualiza o termo imediatamente e executa a consulta após debounce de 160 ms. As linhas do Índice são compostas somente enquanto Índice está ativo ou quando os favoritos mudam nessa visão.
+- Ações por ID usam `entryById` para buscar um registro sem carregar a tabela inteira. A navegação e os dados visíveis são invalidados após mudanças confirmadas.
+- Captura usa a data do `TodayProvider` do repositório; o título Hoje usa o mesmo provedor. A aplicação agenda atualização na próxima meia-noite local e atualiza Hoje quando volta a ficar ativa.
+- A localidade de nomes de mês e dia é explicitamente pt-BR. Ctrl+Z desfaz, Ctrl+L foca a captura e Ctrl+F abre/foca a busca. Enter confirma e Esc cancela o diálogo de agendamento.
+- O diálogo só aceita destino válido; remover um agendamento exige a ação explícita rotulada. Mensagens de sucesso são temporárias e erros são limpos ao trocar de visão.
+- Texto de linha usa editor multilinha com quebra e rolagem; metadados e títulos têm largura limitada/elipse. Controles navegáveis exibem foco azul-caneta; cores de erro são independentes do azul e mantêm contraste acima de 4,5:1.
