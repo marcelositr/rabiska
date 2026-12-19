@@ -152,11 +152,11 @@ void CaptureController::refreshIndexItemsCache()
         return;
     }
     const QVariantList updated = m_repository.indexItems();
-    if (m_indexItemsCacheDirty || updated != m_indexItemsCache) {
+    if (updated != m_indexItemsCache) {
         m_indexItemsCache = updated;
-        m_indexItemsCacheDirty = false;
         emit indexItemsChanged();
     }
+    m_indexItemsCacheDirty = false;
 }
 
 void CaptureController::refreshMonthCalendarCache()
@@ -166,11 +166,11 @@ void CaptureController::refreshMonthCalendarCache()
         return;
     }
     const QVariantList updated = buildMonthCalendar();
-    if (m_monthCalendarCacheDirty || updated != m_monthCalendarCache) {
+    if (updated != m_monthCalendarCache) {
         m_monthCalendarCache = updated;
-        m_monthCalendarCacheDirty = false;
         emit monthCalendarChanged();
     }
+    m_monthCalendarCacheDirty = false;
 }
 
 void CaptureController::refreshDataCaches()
@@ -221,6 +221,8 @@ void CaptureController::previousMonth()
         m_view = QStringLiteral("monthly");
         emit viewChanged();
     }
+    setError(QString());
+    setFeedback(QString());
     emit monthLabelChanged();
     refreshEntriesCache();
     refreshMonthCalendarCache();
@@ -236,6 +238,8 @@ void CaptureController::nextMonth()
         m_view = QStringLiteral("monthly");
         emit viewChanged();
     }
+    setError(QString());
+    setFeedback(QString());
     emit monthLabelChanged();
     refreshEntriesCache();
     refreshMonthCalendarCache();
@@ -323,6 +327,7 @@ void CaptureController::setSearchTerm(const QString &term)
     if (m_searchTerm == term)
         return;
     m_searchTerm = term;
+    setError(QString());
     emit searchTermChanged();
 
     if (m_view != QStringLiteral("search")) {
@@ -364,6 +369,9 @@ void CaptureController::setFeedback(const QString &message)
         return;
     m_feedback = message;
     emit feedbackChanged();
+    m_feedbackTimer.stop();
+    if (!m_feedback.isEmpty())
+        m_feedbackTimer.start();
 }
 
 QString CaptureController::localPath(const QString &url) const

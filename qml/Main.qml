@@ -691,8 +691,6 @@ ApplicationWindow {
                                       ? "▦ " + String(modelData.name || "")
                                       : modelData.type === "collection"
                                         ? "#" + String(modelData.name || "") : ""
-                                elide: Text.ElideRight
-                                maximumLineCount: 1
                                 onClicked: {
                                     if (modelData.type === "month")
                                         captureController.openMonth(String(modelData.name || ""))
@@ -705,6 +703,8 @@ ApplicationWindow {
                                     text: parent.text
                                     color: theme.ink
                                     font: parent.font
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 1
                                     verticalAlignment: Text.AlignVCenter
                                 }
 
