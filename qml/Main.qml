@@ -5,8 +5,10 @@ import QtQuick.Dialogs
 
 ApplicationWindow {
     id: window
-    width: 820
-    height: 900
+    width: 1040
+    height: 760
+    minimumWidth: 760
+    minimumHeight: 560
     visible: true
     title: qsTr("Rabiska")
     color: theme.paper
@@ -24,28 +26,33 @@ ApplicationWindow {
     palette.highlightedText: theme.paper
     palette.placeholderText: theme.secondaryInk
 
-    component NavButton: ToolButton {
-        id: navButton
+    component SidebarButton: ToolButton {
+        id: sidebarButton
         property string destination
         checkable: true
         checked: captureController.view === destination
+        Layout.fillWidth: true
+        Layout.preferredHeight: 42
+        leftPadding: 18
+        rightPadding: 8
         onClicked: captureController.navigate(destination)
-        font.pixelSize: 14
-        font.weight: checked ? Font.DemiBold : Font.Normal
-        contentItem: Text {
-            text: parent.text
-            color: parent.checked ? theme.pen : theme.secondaryInk
-            font: parent.font
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
         background: Item {
             Rectangle {
                 anchors.left: parent.left
-                anchors.right: parent.right
+                anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                height: navButton.checked ? 2 : 0
+                width: sidebarButton.checked ? 3 : 0
                 color: theme.pen
+            }
+        }
+        contentItem: RowLayout {
+            spacing: 10
+            Label {
+                text: sidebarButton.text
+                Layout.fillWidth: true
+                color: sidebarButton.checked ? theme.pen : theme.secondaryInk
+                font.pixelSize: 14
+                font.weight: sidebarButton.checked ? Font.DemiBold : Font.Normal
             }
         }
     }
@@ -85,382 +92,528 @@ ApplicationWindow {
         }
     }
 
-    ColumnLayout {
+    RowLayout {
         anchors.fill: parent
-        anchors.margins: 24
-        spacing: 12
+        anchors.margins: 22
+        spacing: 0
 
-        Label {
-            text: Qt.formatDate(new Date(), "dddd, d 'de' MMMM")
-            color: theme.secondaryInk
-            font.pixelSize: 13
-        }
+        Rectangle {
+            Layout.preferredWidth: 184
+            Layout.fillHeight: true
+            color: theme.sidebarSurface
 
-        TextField {
-            id: captureField
-            Layout.fillWidth: true
-            Layout.preferredHeight: 58
-            placeholderText: qsTr("Escreva e aperte Enter")
-            focus: true
-            selectByMouse: true
-            color: theme.ink
-            font.pixelSize: 21
-            background: Item {
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: captureField.activeFocus ? 2 : 1
-                    color: captureField.activeFocus ? theme.pen : theme.rule
-                }
-            }
-            onAccepted: {
-                if (captureController.capture(text)) {
-                    clear()
-                    captureField.forceActiveFocus()
-                }
-            }
-        }
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.topMargin: 17
+                anchors.bottomMargin: 10
+                spacing: 0
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 4
-
-            NavButton { text: qsTr("Hoje"); destination: "daily" }
-            NavButton { text: qsTr("Mês"); destination: "monthly" }
-            NavButton { text: qsTr("Futuro"); destination: "future" }
-            NavButton { text: qsTr("Índice"); destination: "index" }
-            NavButton { text: qsTr("Busca"); destination: "search" }
-            Item { Layout.fillWidth: true }
-            ToolButton {
-                text: qsTr("Importar")
-                onClicked: importDialog.open()
-                font.pixelSize: 12
-                palette.buttonText: theme.secondaryInk
-            }
-            ToolButton {
-                text: qsTr("Exportar")
-                onClicked: exportDialog.open()
-                font.pixelSize: 12
-                palette.buttonText: theme.secondaryInk
-            }
-            ToolButton {
-                text: theme.dark ? qsTr("Claro") : qsTr("Escuro")
-                onClicked: themeSettings.mode = theme.dark ? "light" : "dark"
-                font.pixelSize: 12
-                palette.buttonText: theme.pen
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            Label {
-                Layout.fillWidth: true
-                color: theme.ink
-                text: {
-                    if (captureController.view === "daily")
-                        return captureController.showingDiscarded ? qsTr("Hoje + descartados") : qsTr("Hoje")
-                    if (captureController.view === "monthly")
-                        return captureController.monthLabel
-                    if (captureController.view === "future")
-                        return qsTr("Futuro")
-                    if (captureController.view === "index")
-                        return qsTr("Índice")
-                    if (captureController.view === "search")
-                        return qsTr("Busca")
-                    return qsTr("Coleção")
-                }
-                font.pixelSize: 20
-                font.bold: true
-            }
-            ToolButton {
-                visible: captureController.view === "monthly"
-                text: "‹"
-                onClicked: captureController.previousMonth()
-                palette.buttonText: theme.secondaryInk
-            }
-            ToolButton {
-                visible: captureController.view === "monthly"
-                text: "›"
-                onClicked: captureController.nextMonth()
-                palette.buttonText: theme.secondaryInk
-            }
-            ToolButton {
-                visible: captureController.view === "daily"
-                text: captureController.showingDiscarded ? qsTr("Ocultar descartados") : qsTr("Ver descartados")
-                onClicked: captureController.toggleDiscarded()
-                palette.buttonText: theme.secondaryInk
-            }
-            ToolButton {
-                text: qsTr("Desfazer")
-                onClicked: captureController.undo()
-                palette.buttonText: theme.secondaryInk
-            }
-        }
-
-        TextField {
-            id: searchField
-            Layout.fillWidth: true
-            visible: captureController.view === "search"
-            placeholderText: qsTr("Buscar no texto e nas coleções")
-            text: captureController.searchTerm
-            color: theme.ink
-            onTextEdited: captureController.setSearchTerm(text)
-            background: Rectangle {
-                color: "transparent"
-                border.color: searchField.activeFocus ? theme.pen : theme.rule
-                radius: 2
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            visible: captureController.view === "monthly"
-            Repeater {
-                model: [qsTr("Seg"), qsTr("Ter"), qsTr("Qua"), qsTr("Qui"), qsTr("Sex"), qsTr("Sáb"), qsTr("Dom")]
-                delegate: Label {
-                    required property string modelData
+                Column {
                     Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
-                    text: modelData
-                    color: theme.secondaryInk
-                    font.pixelSize: 11
-                }
-            }
-        }
-
-        GridView {
-            id: calendarGrid
-            Layout.fillWidth: true
-            Layout.preferredHeight: 204
-            visible: captureController.view === "monthly"
-            interactive: false
-            clip: true
-            cellWidth: width / 7
-            cellHeight: 34
-            model: captureController.monthCalendar
-
-            delegate: Item {
-                required property var modelData
-                width: calendarGrid.cellWidth
-                height: calendarGrid.cellHeight
-
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 27
-                    height: 27
-                    radius: 14
-                    color: "transparent"
-                    border.width: modelData.today ? 1.5 : 0
-                    border.color: theme.pen
-                }
-                Text {
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    anchors.margins: 5
-                    text: modelData.day
-                    color: modelData.today ? theme.pen : theme.ink
-                    font.pixelSize: 11
-                    font.weight: modelData.today ? Font.DemiBold : Font.Normal
-                }
-                Text {
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.margins: 5
-                    text: modelData.count > 0 ? String(modelData.count) : ""
-                    color: theme.secondaryInk
-                    font.pixelSize: 10
-                }
-            }
-        }
-
-        ListView {
-            id: indexList
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: captureController.view === "index"
-            clip: true
-            spacing: 0
-            model: captureController.indexItems
-
-            delegate: Item {
-                required property var modelData
-                width: indexList.width
-                height: 40
-                Rectangle {
-                    anchors.bottom: parent.bottom
-                    width: parent.width
-                    height: 1
-                    color: theme.rule
-                }
-                RowLayout {
-                    anchors.fill: parent
-                    ToolButton {
-                        Layout.fillWidth: true
-                        text: (modelData.type === "month" ? "▦ " : "#") + modelData.name
-                        onClicked: {
-                            if (modelData.type === "month")
-                                captureController.openMonth(modelData.name)
-                            else
-                                captureController.openCollection(modelData.name)
-                        }
-                        palette.buttonText: theme.ink
-                        background: Item {}
-                        contentItem: Text {
-                            text: parent.text
-                            color: theme.ink
-                            font: parent.font
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-                    Label {
-                        text: modelData.count
-                        color: theme.secondaryInk
-                        font.family: "monospace"
-                        font.pixelSize: 11
-                    }
-                }
-            }
-        }
-
-        ListView {
-            id: entryList
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: captureController.view !== "index"
-            clip: true
-            spacing: 0
-            model: captureController.entries
-
-            delegate: Item {
-                required property var modelData
-                width: entryList.width
-                height: modelData.is_ghost === true ? 42 : 44
-
-                Rectangle {
-                    anchors.bottom: parent.bottom
-                    width: parent.width
-                    height: 1
-                    color: theme.rule
-                }
-
-                RowLayout {
-                    anchors.fill: parent
+                    Layout.leftMargin: 18
+                    Layout.bottomMargin: 28
                     spacing: 7
-
-                    ToolButton {
-                        visible: modelData.is_ghost === true
-                        Layout.fillWidth: true
-                        text: qsTr("↳ Migrado: ") + modelData.text + "  (" + modelData.ghost_location + ")"
-                        onClicked: captureController.openEntry(modelData.id)
-                        palette.buttonText: theme.secondaryInk
-                        background: Item {}
-                    }
-
                     Label {
-                        visible: modelData.is_ghost !== true && captureController.view === "monthly"
-                        text: modelData.active_date || ""
-                        color: theme.secondaryInk
-                        font.family: "monospace"
-                        font.pixelSize: 10
-                    }
-
-                    ToolButton {
-                        visible: modelData.is_ghost !== true
-                        text: modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " "
-                        enabled: modelData.status !== 2
-                        onClicked: captureController.complete(modelData.id)
-                        palette.buttonText: modelData.status === 1 ? theme.secondaryInk : theme.pen
-                        font.family: "monospace"
-                        font.pixelSize: 13
-                        background: Item {}
-                    }
-
-                    Label {
-                        visible: modelData.is_ghost !== true && modelData.priority
-                        text: "*"
-                        color: theme.pen
-                        font.family: "monospace"
-                        font.bold: true
-                    }
-
-                    Label {
-                        visible: modelData.is_ghost !== true && modelData.inspiration
-                        text: "!"
-                        color: theme.pen
-                        font.family: "monospace"
-                        font.bold: true
-                    }
-
-                    Label {
-                        visible: modelData.is_ghost !== true && modelData.overdue
-                        text: qsTr("Vencida")
-                        color: theme.error
-                        font.pixelSize: 11
-                    }
-
-                    TextField {
-                        visible: modelData.is_ghost !== true
-                        Layout.fillWidth: true
-                        text: modelData.text
+                        text: qsTr("Rabiska")
                         color: theme.ink
-                        background: Item {}
-                        selectByMouse: true
-                        readOnly: modelData.status === 2
-                        onEditingFinished: {
-                            if (text !== modelData.text)
-                                captureController.edit(modelData.id, text)
-                        }
-                        font.strikeout: modelData.status === 1
-                        opacity: modelData.status === 1 || modelData.status === 2 ? 0.55 : 1.0
+                        font.pixelSize: 17
+                        font.weight: Font.Medium
                     }
+                    Rectangle {
+                        width: 28
+                        height: 2
+                        color: theme.pen
+                    }
+                }
 
-                    Label {
-                        visible: modelData.is_ghost !== true && modelData.collection.length > 0
-                        text: "#" + modelData.collection
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 3
+                    SidebarButton { text: qsTr("Hoje"); destination: "daily" }
+                    SidebarButton { text: qsTr("Mês"); destination: "monthly" }
+                    SidebarButton { text: qsTr("Futuro"); destination: "future" }
+                    SidebarButton { text: qsTr("Índice"); destination: "index" }
+                    SidebarButton { text: qsTr("Busca"); destination: "search" }
+                }
+
+                Item { Layout.fillHeight: true }
+
+                ToolButton {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    text: theme.dark ? qsTr("Claro") : qsTr("Escuro")
+                    onClicked: themeSettings.mode = theme.dark ? "light" : "dark"
+                    font.pixelSize: 12
+                    palette.buttonText: theme.secondaryInk
+                    background: Item {}
+                    contentItem: Label {
+                        text: parent.text
                         color: theme.secondaryInk
-                        font.family: "monospace"
-                        font.pixelSize: 10
+                        font: parent.font
+                        leftPadding: 10
                     }
-
-                    Label {
-                        visible: modelData.is_ghost !== true && (modelData.scheduled_date.length > 0 || modelData.scheduled_month.length > 0)
-                        text: ">" + (modelData.scheduled_date || modelData.scheduled_month)
+                }
+                ToolButton {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    text: qsTr("Importar")
+                    onClicked: importDialog.open()
+                    font.pixelSize: 12
+                    palette.buttonText: theme.secondaryInk
+                    background: Item {}
+                    contentItem: Label {
+                        text: parent.text
                         color: theme.secondaryInk
-                        font.family: "monospace"
-                        font.pixelSize: 10
+                        font: parent.font
+                        leftPadding: 10
                     }
-
-                    ToolButton {
-                        visible: modelData.is_ghost !== true
-                        text: ">"
-                        enabled: modelData.status !== 2
-                        onClicked: {
-                            scheduleDialog.entryId = modelData.id
-                            scheduleField.text = modelData.scheduled_date || modelData.scheduled_month || ""
-                            scheduleDialog.open()
-                        }
-                        palette.buttonText: theme.secondaryInk
-                        background: Item {}
+                }
+                ToolButton {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    text: qsTr("Exportar")
+                    onClicked: exportDialog.open()
+                    font.pixelSize: 12
+                    palette.buttonText: theme.secondaryInk
+                    background: Item {}
+                    contentItem: Label {
+                        text: parent.text
+                        color: theme.secondaryInk
+                        font: parent.font
+                        leftPadding: 10
                     }
-
-                    ToolButton {
-                        text: "×"
-                        visible: modelData.is_ghost !== true && modelData.status !== 2
-                        onClicked: captureController.discard(modelData.id)
-                        palette.buttonText: theme.secondaryInk
-                        background: Item {}
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 8
+                    height: 1
+                    color: theme.rule
+                }
+                ToolButton {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    text: qsTr("Desfazer")
+                    onClicked: captureController.undo()
+                    font.pixelSize: 12
+                    palette.buttonText: theme.secondaryInk
+                    background: Item {}
+                    contentItem: Label {
+                        text: parent.text
+                        color: theme.secondaryInk
+                        font: parent.font
+                        leftPadding: 10
+                    }
+                }
+                ToolButton {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    visible: captureController.view === "daily"
+                    text: captureController.showingDiscarded ? qsTr("Ocultar descartados") : qsTr("Ver descartados")
+                    onClicked: captureController.toggleDiscarded()
+                    font.pixelSize: 12
+                    palette.buttonText: theme.secondaryInk
+                    background: Item {}
+                    contentItem: Label {
+                        text: parent.text
+                        color: theme.secondaryInk
+                        font: parent.font
+                        leftPadding: 10
                     }
                 }
             }
         }
 
-        Label {
+        Rectangle {
+            Layout.fillHeight: true
+            width: 1
+            color: theme.rule
+        }
+
+        Rectangle {
             Layout.fillWidth: true
-            visible: captureController.error.length > 0
-            text: captureController.error
-            color: theme.error
-            wrapMode: Text.WordWrap
+            Layout.fillHeight: true
+            color: theme.paper
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 34
+                anchors.rightMargin: 30
+                anchors.topMargin: 24
+                anchors.bottomMargin: 16
+                spacing: 10
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: 2
+                    Label {
+                        Layout.fillWidth: true
+                        color: theme.ink
+                        text: {
+                            if (captureController.view === "daily")
+                                return Qt.formatDate(new Date(), "dddd, d 'de' MMMM 'de' yyyy")
+                            if (captureController.view === "monthly")
+                                return captureController.monthLabel
+                            if (captureController.view === "future")
+                                return qsTr("Futuro")
+                            if (captureController.view === "index")
+                                return qsTr("Índice")
+                            if (captureController.view === "search")
+                                return qsTr("Busca")
+                            const items = captureController.entries
+                            return items.length > 0 ? "#" + items[0].collection : qsTr("Coleção")
+                        }
+                        font.pixelSize: 23
+                        font.weight: Font.DemiBold
+                    }
+                    ToolButton {
+                        visible: captureController.view === "monthly"
+                        text: "‹"
+                        onClicked: captureController.previousMonth()
+                        palette.buttonText: theme.secondaryInk
+                        font.pixelSize: 20
+                        background: Item {}
+                    }
+                    ToolButton {
+                        visible: captureController.view === "monthly"
+                        text: "›"
+                        onClicked: captureController.nextMonth()
+                        palette.buttonText: theme.secondaryInk
+                        font.pixelSize: 20
+                        background: Item {}
+                    }
+                }
+
+                TextField {
+                    id: searchField
+                    Layout.fillWidth: true
+                    visible: captureController.view === "search"
+                    placeholderText: qsTr("Buscar no texto e nas coleções")
+                    text: captureController.searchTerm
+                    color: theme.ink
+                    onTextEdited: captureController.setSearchTerm(text)
+                    background: Item {
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            height: searchField.activeFocus ? 2 : 1
+                            color: searchField.activeFocus ? theme.pen : theme.rule
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+                    Label {
+                        text: "›"
+                        color: theme.secondaryInk
+                        font.family: "monospace"
+                        font.pixelSize: 20
+                        Layout.preferredWidth: 28
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+                    TextField {
+                        id: captureField
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 56
+                        placeholderText: qsTr("Escreva e aperte Enter")
+                        focus: true
+                        selectByMouse: true
+                        color: theme.ink
+                        font.pixelSize: 20
+                        background: Item {
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                height: captureField.activeFocus ? 2 : 1
+                                color: captureField.activeFocus ? theme.pen : theme.rule
+                            }
+                        }
+                        onAccepted: {
+                            if (captureController.capture(text)) {
+                                clear()
+                                captureField.forceActiveFocus()
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: captureController.view === "monthly"
+                    spacing: 0
+                    Repeater {
+                        model: [qsTr("Seg"), qsTr("Ter"), qsTr("Qua"), qsTr("Qui"), qsTr("Sex"), qsTr("Sáb"), qsTr("Dom")]
+                        delegate: Label {
+                            required property string modelData
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: modelData
+                            color: theme.secondaryInk
+                            font.pixelSize: 11
+                        }
+                    }
+                }
+
+                GridView {
+                    id: calendarGrid
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 204
+                    visible: captureController.view === "monthly"
+                    interactive: false
+                    clip: true
+                    cellWidth: width / 7
+                    cellHeight: 34
+                    model: captureController.monthCalendar
+                    delegate: Item {
+                        required property var modelData
+                        width: calendarGrid.cellWidth
+                        height: calendarGrid.cellHeight
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 27
+                            height: 27
+                            radius: 14
+                            color: "transparent"
+                            border.width: modelData.today ? 1.5 : 0
+                            border.color: theme.pen
+                        }
+                        Text {
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.margins: 5
+                            text: modelData.day
+                            color: modelData.today ? theme.pen : theme.ink
+                            font.pixelSize: 11
+                            font.weight: modelData.today ? Font.DemiBold : Font.Normal
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.margins: 5
+                            text: modelData.count > 0 ? String(modelData.count) : ""
+                            color: theme.secondaryInk
+                            font.pixelSize: 10
+                        }
+                    }
+                }
+
+                ListView {
+                    id: indexList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: captureController.view === "index"
+                    clip: true
+                    spacing: 0
+                    model: captureController.indexItems
+                    delegate: Item {
+                        required property var modelData
+                        width: indexList.width
+                        height: 42
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: 1
+                            color: theme.rule
+                        }
+                        RowLayout {
+                            anchors.fill: parent
+                            ToolButton {
+                                Layout.fillWidth: true
+                                text: (modelData.type === "month" ? "▦ " : "#") + modelData.name
+                                onClicked: {
+                                    if (modelData.type === "month")
+                                        captureController.openMonth(modelData.name)
+                                    else
+                                        captureController.openCollection(modelData.name)
+                                }
+                                palette.buttonText: theme.ink
+                                background: Item {}
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: theme.ink
+                                    font: parent.font
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+                            Label {
+                                text: modelData.count
+                                color: theme.secondaryInk
+                                font.family: "monospace"
+                                font.pixelSize: 11
+                            }
+                        }
+                    }
+                }
+
+                ListView {
+                    id: entryList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: captureController.view !== "index"
+                    clip: true
+                    spacing: 0
+                    model: captureController.entries
+
+                    delegate: Item {
+                        id: entryRow
+                        required property var modelData
+                        width: entryList.width
+                        height: modelData.is_ghost === true ? 42 : 46
+
+                        HoverHandler { id: rowHover }
+
+                        Rectangle {
+                            x: 52
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            width: 1
+                            color: theme.rule
+                        }
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            height: 1
+                            color: theme.rule
+                        }
+
+                        ToolButton {
+                            anchors.fill: parent
+                            visible: modelData.is_ghost === true
+                            text: qsTr("↳ Migrado: ") + modelData.text + "  (" + modelData.ghost_location + ")"
+                            onClicked: captureController.openEntry(modelData.id)
+                            palette.buttonText: theme.secondaryInk
+                            font.pixelSize: 12
+                            background: Item {}
+                            contentItem: Label {
+                                text: parent.text
+                                color: theme.secondaryInk
+                                font: parent.font
+                                leftPadding: 12
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            spacing: 7
+                            visible: modelData.is_ghost !== true
+
+                            Label {
+                                Layout.preferredWidth: 48
+                                text: (captureController.view === "monthly" ? (modelData.active_date || "") + "  " : "") +
+                                      (modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
+                                color: modelData.status === 1 ? theme.secondaryInk : theme.pen
+                                font.family: "monospace"
+                                font.pixelSize: captureController.view === "monthly" ? 9 : 14
+                                horizontalAlignment: Text.AlignRight
+                                verticalAlignment: Text.AlignVCenter
+                            }
+
+                            Label {
+                                visible: modelData.priority
+                                text: "*"
+                                color: theme.pen
+                                font.family: "monospace"
+                                font.bold: true
+                            }
+                            Label {
+                                visible: modelData.inspiration
+                                text: "!"
+                                color: theme.pen
+                                font.family: "monospace"
+                                font.bold: true
+                            }
+                            Label {
+                                visible: modelData.overdue
+                                text: qsTr("Vencida")
+                                color: theme.error
+                                font.pixelSize: 11
+                            }
+
+                            TextField {
+                                id: rowEditor
+                                Layout.fillWidth: true
+                                text: modelData.text
+                                color: theme.ink
+                                background: Item {}
+                                selectByMouse: true
+                                readOnly: modelData.status === 2
+                                onEditingFinished: {
+                                    if (text !== modelData.text)
+                                        captureController.edit(modelData.id, text)
+                                }
+                                font.strikeout: modelData.status === 1
+                                opacity: modelData.status === 1 || modelData.status === 2 ? 0.55 : 1.0
+                            }
+
+                            Label {
+                                visible: modelData.collection.length > 0
+                                text: "#" + modelData.collection
+                                color: theme.secondaryInk
+                                font.family: "monospace"
+                                font.pixelSize: 10
+                            }
+                            Label {
+                                visible: modelData.scheduled_date.length > 0 || modelData.scheduled_month.length > 0
+                                text: ">" + (modelData.scheduled_date || modelData.scheduled_month)
+                                color: theme.secondaryInk
+                                font.family: "monospace"
+                                font.pixelSize: 10
+                            }
+                            ToolButton {
+                                visible: rowHover.hovered || rowEditor.activeFocus
+                                text: ">"
+                                enabled: modelData.status !== 2
+                                onClicked: {
+                                    scheduleDialog.entryId = modelData.id
+                                    scheduleField.text = modelData.scheduled_date || modelData.scheduled_month || ""
+                                    scheduleDialog.open()
+                                }
+                                palette.buttonText: theme.secondaryInk
+                                background: Item {}
+                            }
+                            ToolButton {
+                                visible: (rowHover.hovered || rowEditor.activeFocus) && modelData.status !== 2
+                                text: "×"
+                                onClicked: captureController.discard(modelData.id)
+                                palette.buttonText: theme.secondaryInk
+                                background: Item {}
+                            }
+                            ToolButton {
+                                text: "×"
+                                visible: modelData.status === 2 && (rowHover.hovered || rowEditor.activeFocus)
+                                onClicked: captureController.complete(modelData.id)
+                                palette.buttonText: theme.secondaryInk
+                                background: Item {}
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: captureController.view !== "monthly" &&
+                             (captureController.view === "index" ? captureController.indexItems.length === 0 : captureController.entries.length === 0)
+                    text: qsTr("Nada aqui ainda. Rabiska a primeira linha.")
+                    color: theme.secondaryInk
+                    font.pixelSize: 14
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: captureController.error.length > 0
+                    text: captureController.error
+                    color: theme.error
+                    wrapMode: Text.WordWrap
+                }
+            }
         }
     }
 
