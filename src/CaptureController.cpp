@@ -104,8 +104,7 @@ QVariantList CaptureController::buildEntries() const
 QVariantList CaptureController::buildMonthCalendar() const
 {
     QHash<QString, int> counts;
-    const QVariantList monthEntries = m_repository.entriesForMonth(m_month);
-    for (const QVariant &value : monthEntries) {
+    for (const QVariant &value : m_monthEntriesCache) {
         const QString date = value.toMap().value(QStringLiteral("calendar_date")).toString();
         if (!date.isEmpty() && date.size() >= 10)
             ++counts[date.left(10)];
@@ -135,9 +134,27 @@ QVariantList CaptureController::buildMonthCalendar() const
     return cells;
 }
 
+void CaptureController::refreshMonthEntriesCache()
+{
+    if (!m_monthEntriesCacheDirty)
+        return;
+
+    m_monthEntriesCache = m_repository.entriesForMonth(m_month, m_showDiscarded);
+    m_monthGhostsCache = m_repository.migrationGhostsForMonth(m_month);
+    m_monthEntriesCacheDirty = false;
+}
+
 void CaptureController::refreshEntriesCache()
 {
-    const QVariantList updated = buildEntries();
+    QVariantList updated;
+    if (m_view == QStringLiteral("monthly")) {
+        refreshMonthEntriesCache();
+        updated = m_monthEntriesCache;
+        updated.append(m_monthGhostsCache);
+    } else {
+        updated = buildEntries();
+    }
+
     if (!m_entriesCacheValid || updated != m_entriesCache) {
         m_entriesCache = updated;
         m_entriesCacheValid = true;
@@ -147,10 +164,9 @@ void CaptureController::refreshEntriesCache()
 
 void CaptureController::refreshIndexItemsCache()
 {
-    if (m_view != QStringLiteral("index")) {
-        m_indexItemsCacheDirty = true;
+    if (m_view != QStringLiteral("index") || !m_indexItemsCacheDirty)
         return;
-    }
+
     const QVariantList updated = m_repository.indexItems();
     if (updated != m_indexItemsCache) {
         m_indexItemsCache = updated;
@@ -161,10 +177,10 @@ void CaptureController::refreshIndexItemsCache()
 
 void CaptureController::refreshMonthCalendarCache()
 {
-    if (m_view != QStringLiteral("monthly")) {
-        m_monthCalendarCacheDirty = true;
+    if (m_view != QStringLiteral("monthly") || !m_monthCalendarCacheDirty)
         return;
-    }
+
+    refreshMonthEntriesCache();
     const QVariantList updated = buildMonthCalendar();
     if (updated != m_monthCalendarCache) {
         m_monthCalendarCache = updated;
@@ -175,9 +191,10 @@ void CaptureController::refreshMonthCalendarCache()
 
 void CaptureController::refreshDataCaches()
 {
-    refreshEntriesCache();
     m_indexItemsCacheDirty = true;
+    m_monthEntriesCacheDirty = true;
     m_monthCalendarCacheDirty = true;
+    refreshEntriesCache();
     refreshIndexItemsCache();
     refreshMonthCalendarCache();
 }
@@ -217,6 +234,8 @@ void CaptureController::previousMonth()
     if (previous == m_month)
         return;
     m_month = previous;
+    m_monthEntriesCacheDirty = true;
+    m_monthCalendarCacheDirty = true;
     if (m_view != QStringLiteral("monthly")) {
         m_view = QStringLiteral("monthly");
         emit viewChanged();
@@ -234,6 +253,8 @@ void CaptureController::nextMonth()
     if (next == m_month)
         return;
     m_month = next;
+    m_monthEntriesCacheDirty = true;
+    m_monthCalendarCacheDirty = true;
     if (m_view != QStringLiteral("monthly")) {
         m_view = QStringLiteral("monthly");
         emit viewChanged();
@@ -259,6 +280,10 @@ void CaptureController::openMonth(const QString &month)
         return;
 
     m_month = selected;
+    if (dateChanged) {
+        m_monthEntriesCacheDirty = true;
+        m_monthCalendarCacheDirty = true;
+    }
     m_view = QStringLiteral("monthly");
     m_showDiscarded = false;
     m_searchDebounceTimer.stop();
@@ -289,6 +314,10 @@ void CaptureController::openEntry(const QString &id)
     const bool viewChangedValue = m_view != QStringLiteral("monthly");
     const bool discardedChanged = m_showDiscarded;
     m_month = selected;
+    if (dateChanged) {
+        m_monthEntriesCacheDirty = true;
+        m_monthCalendarCacheDirty = true;
+    }
     m_view = QStringLiteral("monthly");
     m_showDiscarded = false;
     m_searchDebounceTimer.stop();
@@ -339,8 +368,6 @@ void CaptureController::setSearchTerm(const QString &term)
         emit viewChanged();
         if (discardedChanged)
             emit showingDiscardedChanged();
-        m_indexItemsCacheDirty = true;
-        m_monthCalendarCacheDirty = true;
     }
 
     m_searchDebounceTimer.start();
@@ -398,11 +425,10 @@ bool CaptureController::capture(const QString &line)
     }
 
     setError(QString());
-    if (m_view != QStringLiteral("daily")) {
-        QString location = QStringLiteral("Hoje");
-        if (!destination.isEmpty())
-            location = destination;
-        setFeedback(QStringLiteral("Salvo em %1.").arg(location));
+    if (!destination.isEmpty()) {
+        setFeedback(QStringLiteral("Salvo em %1.").arg(destination));
+    } else if (m_view != QStringLiteral("daily")) {
+        setFeedback(QStringLiteral("Salvo em Hoje."));
     } else {
         setFeedback(QString());
     }
@@ -544,11 +570,15 @@ bool CaptureController::importMarkdown(const QString &url)
 
 void CaptureController::refresh()
 {
-    refreshEntriesCache();
-    if (m_view == QStringLiteral("index"))
-        refreshIndexItemsCache();
-    if (m_view == QStringLiteral("monthly"))
-        refreshMonthCalendarCache();
+    const QDate current = m_repository.today();
+    if (current != m_lastKnownToday) {
+        m_lastKnownToday = current;
+        m_todayLabel = localizedDate(current);
+        emit todayLabelChanged();
+    }
+
+    m_entriesCacheValid = false;
+    refreshDataCaches();
 }
 
 void CaptureController::dismissError()
@@ -568,8 +598,10 @@ void CaptureController::refreshToday()
 
     if (m_view == QStringLiteral("daily") || m_view == QStringLiteral("future"))
         refreshEntriesCache();
-    if (m_view == QStringLiteral("monthly"))
+    if (m_view == QStringLiteral("monthly")) {
+        m_monthCalendarCacheDirty = true;
         refreshMonthCalendarCache();
+    }
 }
 
 void CaptureController::scheduleMidnightRefresh()

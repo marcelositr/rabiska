@@ -72,6 +72,7 @@ private:
     QVariantList buildEntries() const;
     QVariantList buildMonthCalendar() const;
     void refreshEntriesCache();
+    void refreshMonthEntriesCache();
     void refreshIndexItemsCache();
     void refreshMonthCalendarCache();
     void refreshDataCaches();
@@ -93,8 +94,11 @@ private:
 
     QVariantList m_entriesCache;
     QVariantList m_indexItemsCache;
+    QVariantList m_monthEntriesCache;
+    QVariantList m_monthGhostsCache;
     QVariantList m_monthCalendarCache;
     bool m_entriesCacheValid = false;
+    bool m_monthEntriesCacheDirty = true;
     bool m_indexItemsCacheDirty = true;
     bool m_monthCalendarCacheDirty = true;
 
