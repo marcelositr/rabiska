@@ -442,7 +442,7 @@ ApplicationWindow {
                                 text: modelData.count
                                 color: theme.secondaryInk
                                 font.family: "monospace"
-                                font.pixelSize: theme.calendarSize
+                                font.pixelSize: theme.metadataSize
                             }
                         }
                     }
@@ -499,7 +499,7 @@ ApplicationWindow {
 
                         RowLayout {
                             anchors.fill: parent
-                            spacing: theme.space2
+                            spacing: theme.markerTextGap
                             visible: modelData.is_ghost !== true
 
                             ToolButton {
