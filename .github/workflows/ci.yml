@@ -1,5 +1,5 @@
 name: CI
-# Keep all active review branches covered by the full build, test and QML smoke checks.
+# Keep all active review branches covered by full build, migration tests and QML smoke checks.
 
 on:
   push:
