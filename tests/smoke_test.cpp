@@ -15,6 +15,9 @@
 #include <atomic>
 #include <thread>
 #include <chrono>
+#include <QElapsedTimer>
+#include <QSignalSpy>
+#include <QLocale>
 
 namespace {
 const QDate kFixedToday(2027, 3, 15);
@@ -828,6 +831,25 @@ private slots:
         QCOMPARE(repository.allEntries().first().status, EntryStatus::Open);
     }
 
+    void entryByIdReadsOneRecordAndRejectsUnknown()
+    {
+        QTemporaryDir directory;
+        EntryRepository repository(directory.filePath(QStringLiteral("entry-by-id.sqlite")));
+        Entry first = Entry::create(QStringLiteral("primeiro"));
+        first.createdLocalDate = kFixedToday;
+        QVERIFY(repository.add(first));
+        Entry second = Entry::create(QStringLiteral("segundo"));
+        second.createdLocalDate = kFixedToday;
+        QVERIFY(repository.add(second));
+
+        Entry result;
+        QVERIFY(repository.entryById(second.id, &result));
+        QCOMPARE(result.id, second.id);
+        QCOMPARE(result.text, QStringLiteral("segundo"));
+        QVERIFY(!repository.entryById(QStringLiteral("inexistente"), &result));
+        QVERIFY(!repository.entryById(first.id, nullptr));
+    }
+
     void storesTwentyIndependentLines()
     {
         QTemporaryDir directory;
@@ -1604,6 +1626,192 @@ private slots:
 
         QVERIFY(repository.undo());
         QVERIFY(repository.migrationGhostsForMonth(origin).isEmpty());
+    }
+
+    void controllerCachesPropertiesAndInvalidatesOnlyChangedViews()
+    {
+        QTemporaryDir directory;
+        const QDate today(2027, 3, 15);
+        CaptureController controller(nullptr, directory.filePath(QStringLiteral("controller-cache.sqlite")),
+                                     [today] { return today; });
+        QVERIFY2(controller.error().isEmpty(), qPrintable(controller.error()));
+
+        QSignalSpy entriesSpy(&controller, &CaptureController::entriesChanged);
+        QVERIFY(controller.capture(QStringLiteral("anotação #radio")));
+        QCOMPARE(controller.entries().size(), 1);
+        const QString entryId = controller.entries().first().toMap()
+            .value(QStringLiteral("id")).toString();
+
+        const int emittedAfterCapture = entriesSpy.count();
+        for (int i = 0; i < 5000; ++i)
+            QCOMPARE(controller.entries().size(), 1);
+        QCOMPARE(entriesSpy.count(), emittedAfterCapture);
+
+        controller.navigate(QStringLiteral("index"));
+        QCOMPARE(controller.indexItems().size(), 2);
+        QSignalSpy indexSpy(&controller, &CaptureController::indexItemsChanged);
+        QVERIFY(controller.edit(entryId, QStringLiteral("texto editado")));
+        QCOMPARE(indexSpy.count(), 0);
+        QCOMPARE(controller.indexItems().size(), 2);
+
+        controller.openEntry(entryId);
+        QCOMPARE(controller.view(), QStringLiteral("monthly"));
+        QCOMPARE(controller.entries().size(), 1);
+    }
+
+    void controllerSearchUsesDebounceAndCachesResults()
+    {
+        QTemporaryDir directory;
+        const QDate today(2027, 3, 15);
+        CaptureController controller(nullptr, directory.filePath(QStringLiteral("controller-search.sqlite")),
+                                     [today] { return today; });
+        QVERIFY2(controller.error().isEmpty(), qPrintable(controller.error()));
+        QVERIFY(controller.capture(QStringLiteral("rádio de bancada")));
+        QSignalSpy entriesSpy(&controller, &CaptureController::entriesChanged);
+
+        controller.setSearchTerm(QStringLiteral("r"));
+        controller.setSearchTerm(QStringLiteral("rá"));
+        controller.setSearchTerm(QStringLiteral("rádio"));
+        QCOMPARE(controller.view(), QStringLiteral("search"));
+        QCOMPARE(entriesSpy.count(), 0);
+        QTRY_COMPARE(entriesSpy.count(), 1);
+        QCOMPARE(controller.entries().size(), 1);
+        QCOMPARE(controller.entries().first().toMap().value(QStringLiteral("text")).toString(),
+                 QStringLiteral("rádio de bancada"));
+
+        controller.setSearchTerm(QStringLiteral("inexistente"));
+        controller.setSearchTerm(QStringLiteral("bancada"));
+        QCOMPARE(entriesSpy.count(), 1);
+        QTRY_COMPARE(entriesSpy.count(), 2);
+        QCOMPARE(controller.entries().size(), 1);
+    }
+
+    void controllerAndEntryCreationShareTheInjectedDate()
+    {
+        QTemporaryDir directory;
+        QDate injectedToday(2027, 3, 15);
+        CaptureController controller(nullptr, directory.filePath(QStringLiteral("injected-today.sqlite")),
+                                     [&injectedToday] { return injectedToday; });
+        QVERIFY2(controller.error().isEmpty(), qPrintable(controller.error()));
+
+        const Entry explicitDate = Entry::create(QStringLiteral("data explícita"), injectedToday);
+        QCOMPARE(explicitDate.createdLocalDate, injectedToday);
+        QVERIFY(controller.capture(QStringLiteral("capturado pelo controller")));
+        QCOMPARE(controller.entries().size(), 1);
+        QCOMPARE(QDate::fromString(
+                     controller.entries().first().toMap()
+                         .value(QStringLiteral("created_local_date")).toString(), Qt::ISODate),
+                 injectedToday);
+
+        const QLocale ptBr(QLocale::Portuguese, QLocale::Brazil);
+        QCOMPARE(controller.todayLabel(),
+                 ptBr.toString(injectedToday, QStringLiteral("dddd, d 'de' MMMM 'de' yyyy")));
+        QCOMPARE(controller.monthLabel(), ptBr.toString(injectedToday, QStringLiteral("MMMM yyyy")));
+
+        QSignalSpy todaySpy(&controller, &CaptureController::todayLabelChanged);
+        injectedToday = injectedToday.addDays(1);
+        controller.refreshToday();
+        QCOMPARE(todaySpy.count(), 1);
+        QCOMPARE(controller.todayLabel(),
+                 ptBr.toString(injectedToday, QStringLiteral("dddd, d 'de' MMMM 'de' yyyy")));
+        QVERIFY(controller.entries().isEmpty());
+    }
+
+    void controllerScaleWithTwoThousandEntries()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString databasePath = directory.filePath(QStringLiteral("scale.sqlite"));
+        const QDate today(2027, 3, 15);
+        EntryRepository seedRepository(databasePath);
+        QVERIFY2(seedRepository.isOpen(), qPrintable(seedRepository.errorString()));
+
+        const QString connectionName = QStringLiteral("rabiska-scale-%1")
+            .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            database.setDatabaseName(databasePath);
+            QVERIFY(database.open());
+            QSqlQuery begin(database);
+            QVERIFY(begin.exec(QStringLiteral("BEGIN IMMEDIATE")));
+            QSqlQuery insert(database);
+            QVERIFY(insert.prepare(QStringLiteral(
+                "INSERT INTO entries(id,text,kind,status,priority,inspiration,created_at,"
+                "created_local_date,updated_at,scheduled_date,scheduled_month,collection,sort_order) "
+                "VALUES(?,?,0,0,0,0,?,?,?,NULL,NULL,?,?)")));
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            for (int i = 1; i <= 2000; ++i) {
+                insert.addBindValue(QUuid::createUuid().toString(QUuid::WithoutBraces));
+                insert.addBindValue(QStringLiteral("registro escala %1").arg(i));
+                insert.addBindValue(now);
+                insert.addBindValue(today.toString(Qt::ISODate));
+                insert.addBindValue(now);
+                insert.addBindValue(i % 20 == 0 ? QStringLiteral("radio") : QString());
+                insert.addBindValue(i);
+                QVERIFY2(insert.exec(), qPrintable(insert.lastError().text()));
+                insert.finish();
+            }
+            QSqlQuery commit(database);
+            QVERIFY(commit.exec(QStringLiteral("COMMIT")));
+            database.close();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+
+        CaptureController controller(nullptr, databasePath, [today] { return today; });
+        QVERIFY2(controller.error().isEmpty(), qPrintable(controller.error()));
+        QCOMPARE(controller.entries().size(), 2000);
+
+        // "Before" is the former property-getter cost: one full repository query per read.
+        QElapsedTimer beforeTimer;
+        beforeTimer.start();
+        for (int i = 0; i < 40; ++i)
+            seedRepository.entriesForToday(today);
+        const qint64 beforeGetterMs = beforeTimer.elapsed();
+
+        QElapsedTimer cachedTimer;
+        cachedTimer.start();
+        for (int i = 0; i < 10000; ++i)
+            controller.entries();
+        const qint64 cachedGetterMs = cachedTimer.elapsed();
+
+        QElapsedTimer captureTimer;
+        captureTimer.start();
+        QVERIFY(controller.capture(QStringLiteral("captura de escala #radio")));
+        const qint64 captureMs = captureTimer.elapsed();
+
+        QElapsedTimer directSearchTimer;
+        directSearchTimer.start();
+        for (int i = 0; i < 10; ++i)
+            seedRepository.searchEntries(QStringLiteral("registro escala 1999"));
+        const qint64 directSearchMs = directSearchTimer.elapsed();
+
+        controller.navigate(QStringLiteral("search"));
+        QElapsedTimer debounceTimer;
+        debounceTimer.start();
+        controller.setSearchTerm(QStringLiteral("registro escala 1999"));
+        QTRY_COMPARE(controller.entries().size(), 1);
+        const qint64 debouncedSearchMs = debounceTimer.elapsed();
+
+        QElapsedTimer switchTimer;
+        switchTimer.start();
+        for (int i = 0; i < 10; ++i) {
+            controller.navigate(QStringLiteral("daily"));
+            controller.navigate(QStringLiteral("future"));
+        }
+        const qint64 switchViewsMs = switchTimer.elapsed();
+
+        qInfo().noquote()
+            << QStringLiteral("[scale 2000] getter antigo 40x=%1ms; getter cache 10000x=%2ms; "
+                              "captura=%3ms; busca direta 10x=%4ms; busca debounced=%5ms; "
+                              "troca de visão 20x=%6ms")
+                   .arg(beforeGetterMs).arg(cachedGetterMs).arg(captureMs)
+                   .arg(directSearchMs).arg(debouncedSearchMs).arg(switchViewsMs);
+
+        QVERIFY(beforeGetterMs >= 0);
+        QVERIFY(cachedGetterMs < 1000);
+        QVERIFY(captureMs < 5000);
+        QVERIFY(debouncedSearchMs < 5000);
+        QVERIFY(switchViewsMs < 5000);
     }
 
     void futureEntriesAreChronological()
