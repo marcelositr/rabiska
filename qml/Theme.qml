@@ -11,4 +11,42 @@ QtObject {
     readonly property color subtleSurface: surface
     readonly property color error: pen
     readonly property bool dark: themeSettings.mode === "dark"
+
+    // Tipografia
+    readonly property int titleSize: 22
+    readonly property int captureSize: 18
+    readonly property int bodySize: 14
+    readonly property int utilitySize: 12
+    readonly property int metadataSize: 11
+    readonly property int calendarSize: 12
+
+    // Espaçamentos, sempre em múltiplos de 4
+    readonly property int space1: 4
+    readonly property int space2: 8
+    readonly property int space3: 12
+    readonly property int space4: 16
+    readonly property int space6: 24
+    readonly property int space8: 32
+
+    // Geometria compartilhada
+    readonly property int sidebarWidth: 184
+    readonly property int sidebarInset: 16
+    readonly property int sidebarItemHeight: 40
+    readonly property int sidebarGap: 4
+    readonly property int pageLeftInset: 32
+    readonly property int pageRightInset: 32
+    readonly property int pageTopInset: 24
+    readonly property int pageBottomInset: 16
+    readonly property int pageSectionGap: 12
+    readonly property int captureHeight: 52
+    readonly property int lineHeight: 48
+    readonly property int ghostLineHeight: 44
+    readonly property int monthlyDateColumn: 112
+    readonly property int dailyMarkerColumn: 52
+    readonly property int markerTextGap: 4
+    readonly property int markerWidth: 48
+    readonly property int calendarCellHeight: 36
+    readonly property int calendarHeight: 216
+    readonly property int calendarDayDiameter: 28
+    readonly property int indexRowHeight: 44
 }
