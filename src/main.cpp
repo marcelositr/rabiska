@@ -472,12 +472,14 @@ int main(int argc, char *argv[])
                 return;
 
             case 15: {
-                bool focusRequested = false;
+                QVariant focusResult;
                 if (!QMetaObject::invokeMethod(rootObject, "focusActiveEntryEditor",
                                                Qt::DirectConnection,
-                                               Q_RETURN_ARG(bool, focusRequested)))
+                                               Q_RETURN_ARG(QVariant, focusResult))) {
+                    failSmoke(QStringLiteral("não foi possível invocar a função QML de foco do editor."));
                     return;
-                if (!focusRequested)
+                }
+                if (!focusResult.toBool())
                     return;
                 rowEditor = rootObject->property("activeEntryEditor").value<QObject *>();
                 if (!rowEditor || !rowEditor->property("activeFocus").toBool())
