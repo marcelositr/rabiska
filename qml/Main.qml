@@ -98,34 +98,17 @@ ApplicationWindow {
         indexRows = collectionFavorites.indexRows(captureController.indexItems)
     }
 
-    function findEntryEditor(item) {
-        if (!item)
-            return null
-        if (item.objectName === "rowEditor")
-            return item
-        for (let i = 0; i < item.children.length; ++i) {
-            const found = findEntryEditor(item.children[i])
-            if (found)
-                return found
-        }
-        return null
-    }
-
     function focusActiveEntryEditor() {
-        entryList.forceLayout()
-        if (entryList.count > 0)
-            entryList.positionViewAtIndex(0, ListView.Beginning)
-        const row = entryList.itemAtIndex(0)
-        const editor = findEntryEditor(row)
+        const editor = activeEntryEditor
         if (!editor || !editor.visible)
             return false
-        activeEntryEditor = editor
         Qt.callLater(function() {
-            if (entryList.itemAtIndex(0) === row && editor.visible)
+            if (window.activeEntryEditor === editor && editor.visible)
                 editor.forceActiveFocus()
         })
         return true
     }
+
 
     Connections {
         target: captureController
@@ -886,6 +869,16 @@ ApplicationWindow {
                             TextArea {
                                 id: rowEditor
                                 objectName: "rowEditor"
+                                Component.onCompleted: {
+                                    if (visible)
+                                        window.activeEntryEditor = rowEditor
+                                }
+                                onVisibleChanged: {
+                                    if (visible)
+                                        window.activeEntryEditor = rowEditor
+                                    else if (window.activeEntryEditor === rowEditor)
+                                        window.activeEntryEditor = null
+                                }
                                 Layout.fillWidth: true
                                 Layout.minimumHeight: theme.lineHeight - 8
                                 Layout.preferredHeight: Math.max(theme.lineHeight - 8, contentHeight + topPadding + bottomPadding)
