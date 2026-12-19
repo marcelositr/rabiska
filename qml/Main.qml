@@ -390,9 +390,9 @@ ApplicationWindow {
                             font.weight: modelData.today ? Font.DemiBold : Font.Normal
                         }
                         Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.right: parent.right
                             anchors.bottom: parent.bottom
-                            anchors.bottomMargin: theme.space1
+                            anchors.margins: theme.space1
                             text: modelData.count > 0 ? String(modelData.count) : ""
                             color: theme.secondaryInk
                             font.pixelSize: theme.metadataSize
