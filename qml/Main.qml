@@ -73,6 +73,7 @@ ApplicationWindow {
 
     property var indexRows: []
     property var activeEntryEditor: null
+    property string activeEditorDebug: ""
     property int renderedIndexSectionCount: 0
 
     Shortcut {
@@ -103,6 +104,13 @@ ApplicationWindow {
         if (entryList.count > 0)
             entryList.positionViewAtIndex(0, ListView.Beginning)
         const row = entryList.itemAtIndex(0)
+        const contentChildren = entryList.contentItem ? entryList.contentItem.children.length : -1
+        const rowChildren = row ? row.children.length : -1
+        const hasEditor = !!(row && row.editor)
+        activeEditorDebug = "row=" + !!row + ", contentChildren=" + contentChildren
+            + ", rowChildren=" + rowChildren + ", editor=" + hasEditor
+            + (hasEditor ? ", editorVisible=" + row.editor.visible
+                + ", editorObject=" + row.editor.objectName : "")
         if (!row || !row.editor || !row.editor.visible)
             return false
         activeEntryEditor = row.editor

@@ -245,9 +245,12 @@ int main(int argc, char *argv[])
                           .arg(entryList->property("visible").toBool())
                           .arg(entryList->property("height").toDouble())
                     : QStringLiteral("entryList=null");
+                const QString editorLookupState = rootObject
+                    ? rootObject->property("activeEditorDebug").toString()
+                    : QStringLiteral("activeEditorDebug=null");
                 failSmoke(QStringLiteral(
                     "timeout no smoke, etapa %1: view=%2, indexVisible=%3, modelRows=%4, "
-                    "indexCount=%5, renderedSections=%6, %7, %8.")
+                    "indexCount=%5, renderedSections=%6, %7, %8, lookup=%9.")
                     .arg(state)
                     .arg(controller.view())
                     .arg(indexVisible)
@@ -255,7 +258,8 @@ int main(int argc, char *argv[])
                     .arg(indexCount)
                     .arg(renderedSections)
                     .arg(editorState)
-                    .arg(entryListState));
+                    .arg(entryListState)
+                    .arg(editorLookupState));
                 return;
             }
 
