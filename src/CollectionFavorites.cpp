@@ -95,7 +95,9 @@ QVariantList CollectionFavorites::indexRows(const QVariant &source) const
         if (entries.isEmpty())
             return;
         rows.append(QVariantMap{{QStringLiteral("type"), QStringLiteral("section")},
-                                {QStringLiteral("title"), title}});
+                                {QStringLiteral("title"), title},
+                                {QStringLiteral("name"), QString()},
+                                {QStringLiteral("count"), 0}});
         for (const QVariant &entry : entries)
             rows.append(entry);
     };
