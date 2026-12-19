@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QStringList>
+#include <QVariantList>
 #include <QSettings>
 
 class CollectionFavorites final : public QObject
@@ -14,6 +15,7 @@ public:
     QStringList favorites() const;
 
     Q_INVOKABLE void toggleFavorite(const QString &collection);
+    Q_INVOKABLE QVariantList indexRows(const QVariantList &items) const;
 
 signals:
     void favoritesChanged();
