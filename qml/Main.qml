@@ -101,7 +101,11 @@ ApplicationWindow {
     function focusActiveEntryEditor() {
         if (!activeEntryEditor || !activeEntryEditor.visible)
             return false
-        activeEntryEditor.forceActiveFocus()
+        const editor = activeEntryEditor
+        Qt.callLater(function() {
+            if (window.activeEntryEditor === editor && editor.visible)
+                editor.forceActiveFocus()
+        })
         return true
     }
 

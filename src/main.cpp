@@ -231,15 +231,22 @@ int main(int argc, char *argv[])
                     ? rootObject->property("indexRows").toList() : QVariantList{};
                 const int renderedSections = rootObject
                     ? rootObject->property("renderedIndexSectionCount").toInt() : -1;
+                const QString editorState = rowEditor
+                    ? QStringLiteral("rowEditor visible=%1 focus=%2 activeFocus=%3")
+                          .arg(rowEditor->property("visible").toBool())
+                          .arg(rowEditor->property("focus").toBool())
+                          .arg(rowEditor->property("activeFocus").toBool())
+                    : QStringLiteral("rowEditor=null");
                 failSmoke(QStringLiteral(
                     "timeout no smoke, etapa %1: view=%2, indexVisible=%3, modelRows=%4, "
-                    "listCount=%5, renderedSections=%6.")
+                    "listCount=%5, renderedSections=%6, %7.")
                     .arg(state)
                     .arg(controller.view())
                     .arg(indexVisible)
                     .arg(modelRows.size())
                     .arg(indexCount)
-                    .arg(renderedSections));
+                    .arg(renderedSections)
+                    .arg(editorState));
                 return;
             }
 
