@@ -81,30 +81,35 @@ A origem vem do `before` do evento de migração: mês de `before.scheduled_date
 
 Ao abrir, o app vai direto ao Daily, com cursor no campo de captura. Digitar e apertar Enter persiste a linha e deixa o campo pronto para a próxima.
 
-Sintaxe opcional:
+Sintaxe oficial, opcional e exclusivamente ASCII:
 
-- texto comum: linha sem classificação;
-- `•`: tarefa;
-- `○`: evento;
-- `–`: nota;
-- `X`: concluído;
-- `*`: prioridade;
-- `!`: inspiração;
-- `#colecao`: coleção;
-- `>2027-02`: destino para fevereiro de 2027;
-- `>2027-02-15`: destino para 15 de fevereiro de 2027.
+- `+`: tarefa.
+- `=`: evento.
+- `~`: nota.
+- `X`: concluído.
+- `*`: prioridade.
+- `!`: inspiração.
+- `#colecao`: coleção.
+- `>YYYY-MM`: destino para um mês válido.
+- `>YYYY-MM-DD`: destino para um dia válido.
 
-Regras fechadas:
+Regras exatas de reconhecimento:
 
-- A hashtag estrutural é removida de `text`, guardada em `collection` e exibida uma vez.
-- Uma coleção por linha; a primeira hashtag válida é a estrutural.
+- Marcadores de tipo (`+`, `=` e `~`) precisam ser tokens isolados por espaço em branco ou limite da linha. Exatamente um marcador de tipo na linha é aplicado. Se houver dois ou mais, inclusive repetições do mesmo símbolo, todos permanecem literais e nenhum tipo é aplicado.
+- `X` e `!` são reconhecidos somente na sequência inicial de metadados, antes do primeiro texto comum. Essa sequência pode conter outros marcadores estruturais isolados. Ocorrências depois do início do texto são literais. Se o mesmo marcador aparecer mais de uma vez na sequência inicial, nenhuma ocorrência dele é aplicada ou removida.
+- `*` precisa ser um token isolado. Uma única ocorrência aplica prioridade; duas ou mais permanecem todas literais.
+- Uma linha composta somente por tokens de marcador (`+`, `=`, `~`, `X`, `*`, `!`) e espaços é preservada integralmente, sem aplicar metadados.
+- A primeira hashtag válida é estrutural. Ela começa no início da linha ou depois de espaço, começa com letra ou número Unicode e pode continuar com letras, números, `_` ou `-`. Hashtags seguintes permanecem no texto.
+- Hashtag seguida de pontuação é reconhecida: em `#radio, revisar`, a coleção é `radio` e a vírgula permanece no texto, cujo conteúdo resultante é `, revisar`.
+- Marcadores estruturais são removidos somente na posição exata reconhecida. Outras ocorrências iguais, incluindo símbolos dentro de palavras ou no texto comum, permanecem intactas.
+- Um destino precisa começar no início da linha ou depois de espaço, e terminar em espaço ou no fim da linha. O formato deve ser `YYYY-MM` ou `YYYY-MM-DD` e a data precisa existir no calendário.
+- Destinos inválidos permanecem literais e não entram na contagem. Exatamente um destino válido é aplicado; destinos inválidos adjacentes permanecem no texto. Dois ou mais destinos válidos fazem com que todos permaneçam literais e nenhum seja aplicado.
+- Marcador colado em palavra ou token que não satisfaça os limites acima permanece literal.
+- Dois ou mais marcadores de tipo distintos deixam `kind = 0`; prioridade, inspiração, destino único válido e coleção continuam sendo atributos independentes quando reconhecidos pelas regras acima.
 - Renomear ou remover a coleção atualiza/limpa `collection` na mesma transação, sem reexecutar o parser completo.
-- Destino inválido fica literal e não bloqueia a captura; marcadores válidos independentes continuam interpretados.
-- Múltiplos destinos válidos: nenhum é aplicado e todos ficam literais.
-- Dois ou mais tipos distintos: nenhum tipo é interpretado, os marcadores ficam literais e `kind = 0`; prioridade, inspiração, destino único válido e coleção são atributos independentes.
-- Marcador colado na palavra fica literal.
-- Linha só de símbolos preserva o texto original, com `kind = 0`, status aberto, sem prioridade, inspiração, agendamento ou coleção.
 - Editar inline não reexecuta o parser sobre metadados, exceto a sincronização explícita da coleção.
+
+Não há aliases Unicode para os antigos símbolos `•`, `○` e `–`.
 
 ## Reconstrução visual
 

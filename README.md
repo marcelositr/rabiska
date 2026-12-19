@@ -50,6 +50,8 @@ X * revisar antena
 + * comprar conector #radio >2027-02-15
 ```
 
+Regras importantes: marcadores de tipo precisam ser tokens isolados e somente um pode ser aplicado por linha. `X` e `!` só são reconhecidos na sequência inicial de metadados, antes do texto comum; no meio de frases permanecem texto. Uma linha formada apenas por marcadores e espaços não recebe metadados. A primeira hashtag válida vira coleção, hashtags seguintes ficam no texto e pontuação depois da hashtag é preservada. Destinos inválidos ficam literais; um único destino válido é aplicado mesmo acompanhado de destinos inválidos, enquanto dois destinos válidos permanecem literais. Não há aliases para `•`, `○` ou `–`.
+
 Aperte Enter para persistir a linha e preparar a próxima captura.
 
 ## Stack

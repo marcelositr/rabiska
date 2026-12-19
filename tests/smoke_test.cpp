@@ -220,6 +220,98 @@ private slots:
         QVERIFY(parsed.entry.collection.isEmpty());
     }
 
+    void parsesFirstHashtagAndKeepsFollowingTags()
+    {
+        const auto parsed = EntryParser::parse(QStringLiteral("revisar #radio #linux depois"));
+        QCOMPARE(parsed.entry.collection, QStringLiteral("radio"));
+        QCOMPARE(parsed.entry.text, QStringLiteral("revisar #linux depois"));
+    }
+
+    void symbolOnlyLinesRemainUnparsed()
+    {
+        const QString line = QStringLiteral("+ = ~ X * !");
+        const auto parsed = EntryParser::parse(line);
+        QCOMPARE(parsed.entry.text, line);
+        QCOMPARE(parsed.entry.kind, EntryKind::Common);
+        QCOMPARE(parsed.entry.status, EntryStatus::Open);
+        QVERIFY(!parsed.entry.priority);
+        QVERIFY(!parsed.entry.inspiration);
+        QVERIFY(parsed.entry.collection.isEmpty());
+        QVERIFY(parsed.entry.scheduledDate.isEmpty());
+        QVERIFY(parsed.entry.scheduledMonth.isEmpty());
+    }
+
+    void statusAndInspirationInsideSentencesRemainLiteral()
+    {
+        const auto status = EntryParser::parse(QStringLiteral("marcar X no mapa"));
+        QCOMPARE(status.entry.status, EntryStatus::Open);
+        QCOMPARE(status.entry.text, QStringLiteral("marcar X no mapa"));
+
+        const auto inspiration = EntryParser::parse(QStringLiteral("gritar ! agora"));
+        QVERIFY(!inspiration.entry.inspiration);
+        QCOMPARE(inspiration.entry.text, QStringLiteral("gritar ! agora"));
+    }
+
+    void removesOnlyRecognizedMarkerOccurrences()
+    {
+        const auto completed = EntryParser::parse(QStringLiteral("X revisar X"));
+        QCOMPARE(completed.entry.status, EntryStatus::Done);
+        QCOMPARE(completed.entry.text, QStringLiteral("revisar X"));
+
+        const auto inspired = EntryParser::parse(QStringLiteral("! anotar ! no caderno"));
+        QVERIFY(inspired.entry.inspiration);
+        QCOMPARE(inspired.entry.text, QStringLiteral("anotar ! no caderno"));
+
+        const auto task = EntryParser::parse(QStringLiteral("+ escrever C++"));
+        QCOMPARE(task.entry.kind, EntryKind::Task);
+        QCOMPARE(task.entry.text, QStringLiteral("escrever C++"));
+    }
+
+    void repeatedTypeMarkersRemainLiteral()
+    {
+        const auto parsed = EntryParser::parse(QStringLiteral("+ + texto"));
+        QCOMPARE(parsed.entry.kind, EntryKind::Common);
+        QCOMPARE(parsed.entry.text, QStringLiteral("+ + texto"));
+    }
+
+    void repeatedPriorityMarkersRemainLiteral()
+    {
+        const auto parsed = EntryParser::parse(QStringLiteral("* * revisar"));
+        QVERIFY(!parsed.entry.priority);
+        QCOMPARE(parsed.entry.text, QStringLiteral("* * revisar"));
+    }
+
+    void validDestinationWinsOverInvalidDestination()
+    {
+        const auto parsed = EntryParser::parse(
+            QStringLiteral("revisar >2027-02-30 >2027-03-01"));
+        QCOMPARE(parsed.entry.scheduledDate, QStringLiteral("2027-03-01"));
+        QVERIFY(parsed.entry.scheduledMonth.isEmpty());
+        QCOMPARE(parsed.entry.text, QStringLiteral("revisar >2027-02-30"));
+    }
+
+    void hashtagBeforePunctuationPreservesPunctuation()
+    {
+        const auto parsed = EntryParser::parse(QStringLiteral("#radio, revisar"));
+        QCOMPARE(parsed.entry.collection, QStringLiteral("radio"));
+        QCOMPARE(parsed.entry.text, QStringLiteral(", revisar"));
+    }
+
+    void parsesAccentedCollectionNames()
+    {
+        const auto parsed = EntryParser::parse(QStringLiteral("anotar #rádio"));
+        QCOMPARE(parsed.entry.collection, QStringLiteral("rádio"));
+        QCOMPARE(parsed.entry.text, QStringLiteral("anotar"));
+    }
+
+    void invalidLeapDayDestinationRemainsLiteral()
+    {
+        const auto parsed = EntryParser::parse(QStringLiteral("anotar >2027-02-30"));
+        QVERIFY(parsed.entry.scheduledDate.isEmpty());
+        QVERIFY(parsed.entry.scheduledMonth.isEmpty());
+        QCOMPARE(parsed.entry.text, QStringLiteral("anotar >2027-02-30"));
+    }
+
     void preservesInternalWhitespace()
     {
         const auto parsed = EntryParser::parse(QStringLiteral("texto   com   espaços"));

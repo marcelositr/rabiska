@@ -46,4 +46,12 @@ Decisões fechadas antes da implementação da Fatia 1.
 - O repositório usa objetos Git SHA-256. A CI usa `actions/checkout@v7`, com checkout Git nativo, sem conversão de hash ou download TAR.
 - Monthly, Future, Index e busca são consultas diretas ao conjunto único de Entries. A busca simples usa `QString::contains` sem FTS5; a coleção é filtrada por igualdade sem distinção de maiúsculas/minúsculas.
 - O Index é derivado dos registros ativos e agrupa meses e coleções com contagem. Não existe tabela nem manutenção manual de índices.
-\n- Os marcadores de tipo usam tokens ASCII isolados: `+` para tarefa, `=` para evento e `~` para nota. `*` continua sendo prioridade e `#nome` identifica uma coleção; cada token só é interpretado quando separado por espaços ou limites da linha.\n
+
+## Decisão de rapid logging
+
+- 2026-12-19: a sintaxe oficial é exclusivamente ASCII: `+` tarefa, `=` evento, `~` nota, `X` concluído, `*` prioridade, `!` inspiração, `#colecao` coleção e `>YYYY-MM` ou `>YYYY-MM-DD` para destinos válidos. Não há aliases para `•`, `○` ou `–`.
+- Marcadores de tipo são tokens isolados e só um tipo pode ser aplicado por linha; repetições ou conflitos permanecem literais. `X` e `!` só são metadados na sequência inicial, antes do texto comum. `*` só é aplicado quando ocorre uma vez como token isolado.
+- A linha composta apenas por marcadores de tipo/status/prioridade/inspiração e espaços permanece integralmente literal, sem metadados.
+- A primeira hashtag válida é a coleção; as seguintes ficam no texto. Hashtag pode ser seguida por pontuação, que permanece no texto. O nome aceita letras/números Unicode, `_` e `-`.
+- Destinos são contados depois da validação calendárica: destino inválido fica literal; um destino válido é aplicado mesmo com destinos inválidos presentes; dois ou mais válidos permanecem todos literais.
+- O parser remove somente o intervalo do token reconhecido, nunca outras ocorrências iguais ou texto comum.
