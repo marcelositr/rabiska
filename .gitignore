@@ -41,4 +41,6 @@ Makefile
 *.db-wal
 *.sqlite
 *.sqlite3
+*.sqlite-shm
+*.sqlite-wal
 .DS_Store
