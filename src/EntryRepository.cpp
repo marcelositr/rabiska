@@ -717,7 +717,7 @@ bool EntryRepository::exportMarkdown(const QString &path) const
     const QString yamlFence = QString(3, QLatin1Char(96)) + QStringLiteral("yaml");
     const QString fence = QString(3, QLatin1Char(96));
     while (entriesQuery.next()) {
-        output += QStringLiteral("<!-- entry -->\n%1\n%2\n\n")
+        output += QStringLiteral("<!-- entry -->\n%1\n%2\n%3\n\n")
             .arg(yamlFence, compactJson(entryObject(readEntry(entriesQuery))), fence);
     }
     if (entriesQuery.lastError().isValid()) {
@@ -760,7 +760,7 @@ bool EntryRepository::exportMarkdown(const QString &path) const
             {QStringLiteral("after"), afterValue},
             {QStringLiteral("occurred_at"), historyQuery.value(5).toLongLong()}
         };
-        output += QStringLiteral("<!-- history -->\n%1\n%2\n\n")
+        output += QStringLiteral("<!-- history -->\n%1\n%2\n%3\n\n")
             .arg(yamlFence, compactJson(history), fence);
     }
     if (historyQuery.lastError().isValid()) {
