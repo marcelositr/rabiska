@@ -386,6 +386,14 @@ private slots:
         QCOMPARE(parsed.entry.text, QStringLiteral("* * revisar"));
     }
 
+    void parserUsesInjectedCreationDate()
+    {
+        const QDate injectedDate(2027, 12, 31);
+        const ParsedEntry parsed = EntryParser::parse(
+            QStringLiteral("linha com data fixa"), injectedDate);
+        QCOMPARE(parsed.entry.createdLocalDate, injectedDate);
+    }
+
     void validDestinationWinsOverInvalidDestination()
     {
         const auto parsed = EntryParser::parse(

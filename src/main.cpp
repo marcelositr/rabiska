@@ -474,9 +474,6 @@ int main(int argc, char *argv[])
                     return;
                 }
                 controller.navigate(QStringLiteral("daily"));
-                if (!QMetaObject::invokeMethod(rootObject, "forceActiveFocus", Qt::DirectConnection)) {
-                    // The window itself need not take focus; Ctrl+L below focuses the field.
-                }
                 if (!sendKey(rootObject, Qt::Key_L, Qt::ControlModifier)) {
                     failSmoke(QStringLiteral("não foi possível enviar Ctrl+L."));
                     return;

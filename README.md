@@ -58,7 +58,7 @@ Aperte Enter para persistir a linha e preparar a próxima captura.
 
 - **Ctrl+L**: voltar o foco para a captura.
 - **Ctrl+F**: abrir a Busca e focar o campo de pesquisa.
-- **Ctrl+Z**: desfazer a última alteração do registro, mesmo com foco na captura, na Busca ou no editor da linha. Não desfaz texto digitado nesses campos.
+- **Ctrl+Z**: desfazer a última alteração persistida do registro, mesmo com foco na captura, na Busca ou no editor da linha. Não desfaz texto digitado nesses campos.
 - **Enter** no diálogo de agendamento: confirmar o destino.
 - **Esc** no diálogo: cancelar sem gravar.
 
