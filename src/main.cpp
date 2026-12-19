@@ -16,6 +16,7 @@
 #include <QImage>
 #include <QColor>
 #include <QKeyEvent>
+#include <QEvent>
 #include <QDate>
 #include <QUrl>
 #include <QStringList>
@@ -41,6 +42,36 @@ void smokeMessageHandler(QtMsgType type, const QMessageLogContext &, const QStri
     std::fprintf(stderr, "Qt %s: %s\n", label, bytes.constData());
 }
 }
+
+class RecordUndoEventFilter final : public QObject
+{
+public:
+    explicit RecordUndoEventFilter(CaptureController *controller)
+        : m_controller(controller)
+    {
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        Q_UNUSED(watched);
+        if (event->type() != QEvent::KeyPress || !m_controller)
+            return false;
+
+        const auto *keyEvent = static_cast<QKeyEvent *>(event);
+        if (keyEvent->key() != Qt::Key_Z
+            || keyEvent->modifiers() != Qt::ControlModifier
+            || keyEvent->isAutoRepeat()) {
+            return false;
+        }
+
+        m_controller->undo();
+        return true;
+    }
+
+private:
+    CaptureController *m_controller = nullptr;
+};
 
 class ThemeSettings final : public QObject
 {
@@ -127,6 +158,8 @@ int main(int argc, char *argv[])
         ? smokeDirectory->filePath(QStringLiteral("database/rabiska.sqlite"))
         : QString();
     CaptureController controller(nullptr, databasePath);
+    RecordUndoEventFilter recordUndoFilter(&controller);
+    app.installEventFilter(&recordUndoFilter);
     if (smokeMode && !controller.error().isEmpty()) {
         std::fprintf(stderr, "SMOKE FAILURE: banco temporário não abriu: %s\n",
                      controller.error().toLocal8Bit().constData());
@@ -156,6 +189,7 @@ int main(int argc, char *argv[])
         QObject *captureField = nullptr;
         QObject *searchField = nullptr;
         QObject *scheduleField = nullptr;
+        QObject *rowEditor = nullptr;
         QObject *indexList = nullptr;
         QObject *scheduleDialog = nullptr;
         QObject *todayButton = nullptr;
@@ -172,6 +206,11 @@ int main(int argc, char *argv[])
             QKeyEvent release(QEvent::KeyRelease, key, modifiers);
             QCoreApplication::sendEvent(target, &release);
             return true;
+        };
+
+        auto sendFocusedUndo = [&sendKey](QObject *target) {
+            return target && target->property("activeFocus").toBool()
+                && sendKey(target, Qt::Key_Z, Qt::ControlModifier);
         };
 
         auto failSmoke = [&app, &smokePoller](const QString &reason) {
@@ -209,6 +248,7 @@ int main(int argc, char *argv[])
                 captureField = rootObject->findChild<QObject *>(QStringLiteral("captureField"));
                 searchField = rootObject->findChild<QObject *>(QStringLiteral("searchField"));
                 scheduleField = rootObject->findChild<QObject *>(QStringLiteral("scheduleField"));
+                rowEditor = rootObject->findChild<QObject *>(QStringLiteral("rowEditor"));
                 indexList = rootObject->findChild<QObject *>(QStringLiteral("indexList"));
                 scheduleDialog = rootObject->findChild<QObject *>(QStringLiteral("scheduleDialog"));
                 todayButton = rootObject->findChild<QObject *>(QStringLiteral("sidebar-daily"));
@@ -397,6 +437,84 @@ int main(int argc, char *argv[])
                     failSmoke(QStringLiteral("Esc alterou o agendamento apesar de cancelar."));
                     return;
                 }
+                if (!controller.edit(smokeEntryId, QStringLiteral("CI smoke editada"))) {
+                    failSmoke(QStringLiteral("não foi possível preparar o teste de Ctrl+Z na linha."));
+                    return;
+                }
+                rowEditor = rootObject->findChild<QObject *>(QStringLiteral("rowEditor"));
+                if (!rowEditor)
+                    return;
+                rowEditor->setProperty("focus", true);
+                state = 12;
+                return;
+
+            case 9:
+                if (controller.view() != QStringLiteral("search")
+                    || !searchField->property("activeFocus").toBool())
+                    return;
+                if (!sendFocusedUndo(searchField)) {
+                    failSmoke(QStringLiteral("Ctrl+Z não foi enviado ao campo Busca focado."));
+                    return;
+                }
+                state = 10;
+                return;
+
+            case 10:
+                controller.openEntry(smokeEntryId);
+                if (controller.view() != QStringLiteral("monthly") || controller.entries().size() != 1)
+                    return;
+                if (!controller.entries().first().toMap()
+                        .value(QStringLiteral("scheduled_date")).toString().isEmpty()) {
+                    failSmoke(QStringLiteral("Ctrl+Z com foco na Busca não desfez o agendamento."));
+                    return;
+                }
+                if (controller.entries().first().toMap()
+                        .value(QStringLiteral("text")).toString() != QStringLiteral("CI smoke")) {
+                    failSmoke(QStringLiteral("Ctrl+Z na Busca alterou o texto do registro."));
+                    return;
+                }
+                controller.navigate(QStringLiteral("daily"));
+                if (!QMetaObject::invokeMethod(rootObject, "forceActiveFocus", Qt::DirectConnection)) {
+                    // The window itself need not take focus; Ctrl+L below focuses the field.
+                }
+                if (!sendKey(rootObject, Qt::Key_L, Qt::ControlModifier)) {
+                    failSmoke(QStringLiteral("não foi possível enviar Ctrl+L."));
+                    return;
+                }
+                state = 11;
+                return;
+
+            case 11:
+                if (!captureField->property("activeFocus").toBool())
+                    return;
+                if (!sendFocusedUndo(captureField)) {
+                    failSmoke(QStringLiteral("Ctrl+Z não foi enviado ao campo de captura focado."));
+                    return;
+                }
+                state = 14;
+                return;
+
+            case 12:
+                if (!rowEditor || !rowEditor->property("activeFocus").toBool())
+                    return;
+                if (!sendFocusedUndo(rowEditor)) {
+                    failSmoke(QStringLiteral("Ctrl+Z não foi enviado ao editor de linha focado."));
+                    return;
+                }
+                state = 13;
+                return;
+
+            case 13:
+                if (controller.entries().size() != 1)
+                    return;
+                if (controller.entries().first().toMap()
+                        .value(QStringLiteral("text")).toString() != QStringLiteral("CI smoke"))
+                    return;
+                if (controller.entries().first().toMap()
+                        .value(QStringLiteral("scheduled_date")).toString() != storedSchedule) {
+                    failSmoke(QStringLiteral("Ctrl+Z no editor de linha alterou o agendamento."));
+                    return;
+                }
                 controller.navigate(QStringLiteral("daily"));
                 if (!sendKey(rootObject, Qt::Key_F, Qt::ControlModifier)) {
                     failSmoke(QStringLiteral("não foi possível enviar Ctrl+F."));
@@ -405,32 +523,10 @@ int main(int argc, char *argv[])
                 state = 9;
                 return;
 
-            case 9:
-                if (controller.view() != QStringLiteral("search")
-                    || !searchField->property("activeFocus").toBool())
-                    return;
-                if (!sendKey(rootObject, Qt::Key_L, Qt::ControlModifier)) {
-                    failSmoke(QStringLiteral("não foi possível enviar Ctrl+L."));
-                    return;
-                }
-                state = 10;
-                return;
-
-            case 10:
-                if (!captureField->property("activeFocus").toBool())
-                    return;
-                if (!sendKey(rootObject, Qt::Key_Z, Qt::ControlModifier)
-                    || !sendKey(rootObject, Qt::Key_Z, Qt::ControlModifier)) {
-                    failSmoke(QStringLiteral("não foi possível enviar Ctrl+Z."));
-                    return;
-                }
-                state = 11;
-                return;
-
-            case 11:
+            case 14:
                 controller.navigate(QStringLiteral("daily"));
                 if (!controller.entries().isEmpty()) {
-                    failSmoke(QStringLiteral("Ctrl+Z não desfez as duas últimas alterações."));
+                    failSmoke(QStringLiteral("Ctrl+Z com foco na captura não desfez a criação."));
                     return;
                 }
                 if (smokeFailureSeen.load()) {
@@ -438,8 +534,8 @@ int main(int argc, char *argv[])
                     return;
                 }
                 std::fprintf(stderr,
-                    "SMOKE PASSOU: temas, janela mínima, Hoje/Mês/Futuro/Índice/Busca/coleção, "
-                    "Enter/Esc e atalhos Ctrl+Z/Ctrl+L/Ctrl+F.\n");
+                    "SMOKE PASSOU: Ctrl+Z desfez registro com foco na linha, Busca e captura; "
+                    "temas, janela mínima, visões, Enter/Esc e Ctrl+L/Ctrl+F.\n");
                 smokePoller.stop();
                 app.exit(0);
                 return;
