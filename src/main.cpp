@@ -1,4 +1,5 @@
 #include "CaptureController.h"
+#include "CollectionFavorites.h"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -52,10 +53,12 @@ int main(int argc, char *argv[])
     QGuiApplication::setApplicationName(QStringLiteral("Rabiska"));
 
     ThemeSettings themeSettings;
+    CollectionFavorites collectionFavorites;
     CaptureController controller;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("captureController"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("themeSettings"), &themeSettings);
+    engine.rootContext()->setContextProperty(QStringLiteral("collectionFavorites"), &collectionFavorites);
     QObject::connect(
         &engine,
         &QQmlApplicationEngine::objectCreationFailed,
