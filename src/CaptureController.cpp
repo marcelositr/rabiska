@@ -552,6 +552,11 @@ void CaptureController::refresh()
         refreshMonthCalendarCache();
 }
 
+void CaptureController::dismissError()
+{
+    setError(QString());
+}
+
 void CaptureController::refreshToday()
 {
     const QDate current = m_repository.today();

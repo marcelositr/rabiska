@@ -53,6 +53,7 @@ public:
     Q_INVOKABLE bool exportMarkdown(const QString &url);
     Q_INVOKABLE bool importMarkdown(const QString &url);
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void dismissError();
     Q_INVOKABLE void refreshToday();
 
 signals:

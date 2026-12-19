@@ -172,6 +172,7 @@ ApplicationWindow {
                     radius: 2
                 }
                 onAccepted: scheduleDialogButton.clicked()
+                onTextEdited: scheduleDialog.validationMessage = ""
                 Keys.onEscapePressed: scheduleDialog.reject()
             }
 
@@ -285,6 +286,7 @@ ApplicationWindow {
             validationMessage = ""
             scheduleField.forceActiveFocus()
         }
+        onClosed: captureController.dismissError()
         background: Rectangle {
             color: theme.surface
             border.color: theme.rule
@@ -964,12 +966,26 @@ ApplicationWindow {
                     elide: Text.ElideRight
                 }
 
-                Label {
+                RowLayout {
                     Layout.fillWidth: true
                     visible: captureController.error.length > 0
-                    text: captureController.error
-                    color: theme.error
-                    wrapMode: Text.WordWrap
+                    spacing: theme.space1
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: captureController.error
+                        color: theme.error
+                        wrapMode: Text.WordWrap
+                    }
+
+                    ToolButton {
+                        text: "×"
+                        Accessible.name: qsTr("Dispensar mensagem de erro")
+                        palette.buttonText: theme.error
+                        onClicked: captureController.dismissError()
+                        background: Item {}
+                        FocusOverlay {}
+                    }
                 }
             }
         }

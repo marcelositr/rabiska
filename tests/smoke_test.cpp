@@ -1687,6 +1687,27 @@ private slots:
         QVERIFY(controller.entries().isEmpty());
     }
 
+    void controllerErrorsCanBeDismissed()
+    {
+        QTemporaryDir directory;
+        const QDate today(2027, 3, 15);
+        CaptureController controller(nullptr,
+            directory.filePath(QStringLiteral("controller-errors.sqlite")),
+            [today] { return today; });
+        QVERIFY2(controller.error().isEmpty(), qPrintable(controller.error()));
+
+        QVERIFY(controller.capture(QStringLiteral("+ tarefa")));
+        const QString id = controller.entries().first().toMap()
+            .value(QStringLiteral("id")).toString();
+        QVERIFY(!controller.schedule(id, QStringLiteral("2027-99")));
+        QVERIFY(!controller.error().isEmpty());
+
+        QSignalSpy errorSpy(&controller, &CaptureController::errorChanged);
+        controller.dismissError();
+        QVERIFY(controller.error().isEmpty());
+        QCOMPARE(errorSpy.count(), 1);
+    }
+
     void controllerAndEntryCreationShareTheInjectedDate()
     {
         QTemporaryDir directory;

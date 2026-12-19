@@ -85,3 +85,5 @@ Decisões fechadas antes da implementação da Fatia 1.
 - A localidade de nomes de mês e dia é explicitamente pt-BR. Ctrl+Z desfaz, Ctrl+L foca a captura e Ctrl+F abre/foca a busca. Enter confirma e Esc cancela o diálogo de agendamento.
 - O diálogo só aceita destino válido; remover um agendamento exige a ação explícita rotulada. Mensagens de sucesso são temporárias e erros são limpos ao trocar de visão.
 - Texto de linha usa editor multilinha com quebra e rolagem; metadados e títulos têm largura limitada/elipse. Controles navegáveis exibem foco azul-caneta; cores de erro são independentes do azul e mantêm contraste acima de 4,5:1.
+
+- Mensagens de erro podem ser dispensadas explicitamente, e o fechamento do diálogo de agendamento limpa seu erro transitório.
