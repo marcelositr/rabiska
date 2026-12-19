@@ -1,6 +1,7 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Decisões do Rabiska
 
-Este documento registra decisões de produto e implementação que continuam válidas. O comportamento funcional está descrito em [`specification.md`](specification.md).
+Este documento registra decisões de produto e implementação que continuam válidas. O projeto é licenciado sob **GPL-3.0-or-later**; o texto integral está em [`../LICENSE`](../LICENSE). O comportamento funcional está descrito em [`specification.md`](specification.md).
 
 ## Produto
 
@@ -13,7 +14,7 @@ Este documento registra decisões de produto e implementação que continuam vá
 ## Stack e plataformas
 
 - C++20 + Qt 6/QML + SQLite + CMake.
-- Linux desktop é o alvo suportado atual; Android é possibilidade futura.
+- **Linux primeiro, Android depois.** O suporte implementado nesta etapa é Linux desktop; Android permanece no planejamento futuro.
 - Qt Test cobre regras e integração. A busca atual usa `QString::contains`, sem FTS5.
 - Sem ORM, gerenciador de estado externo ou dependência sem justificativa concreta.
 
