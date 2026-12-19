@@ -466,7 +466,7 @@ ApplicationWindow {
                         HoverHandler { id: rowHover }
 
                         Rectangle {
-                            x: 52
+                            x: captureController.view === "monthly" ? 112 : 52
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
                             width: 1
@@ -503,9 +503,10 @@ ApplicationWindow {
                             visible: modelData.is_ghost !== true
 
                             Label {
-                                Layout.preferredWidth: 48
-                                text: (captureController.view === "monthly" ? (modelData.active_date || "") + "  " : "") +
-                                      (modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
+                                Layout.preferredWidth: captureController.view === "monthly" ? 108 : 48
+                                text: captureController.view === "monthly"
+                                      ? (modelData.active_date || "") + "\n" + (modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
+                                      : (modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
                                 color: modelData.status === 1 ? theme.secondaryInk : theme.pen
                                 font.family: "monospace"
                                 font.pixelSize: captureController.view === "monthly" ? 9 : 14
@@ -580,13 +581,6 @@ ApplicationWindow {
                                 visible: (rowHover.hovered || rowEditor.activeFocus) && modelData.status !== 2
                                 text: "×"
                                 onClicked: captureController.discard(modelData.id)
-                                palette.buttonText: theme.secondaryInk
-                                background: Item {}
-                            }
-                            ToolButton {
-                                text: "×"
-                                visible: modelData.status === 2 && (rowHover.hovered || rowEditor.activeFocus)
-                                onClicked: captureController.complete(modelData.id)
                                 palette.buttonText: theme.secondaryInk
                                 background: Item {}
                             }
