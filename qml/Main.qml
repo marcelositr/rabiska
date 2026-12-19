@@ -147,7 +147,7 @@ ApplicationWindow {
 
             Button {
                 id: scheduleDialogButton
-                text: qsTr("Agendar")
+                text: qsTr("Agendar/migrar")
                 highlighted: true
                 Layout.preferredHeight: theme.sidebarItemHeight
                 onClicked: scheduleDialog.accept()
