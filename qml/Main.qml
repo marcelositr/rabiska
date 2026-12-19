@@ -25,6 +25,7 @@ ApplicationWindow {
     palette.placeholderText: theme.secondaryInk
 
     component NavButton: ToolButton {
+        id: navButton
         property string destination
         checkable: true
         checked: captureController.view === destination
@@ -43,7 +44,7 @@ ApplicationWindow {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                height: parent.parent.checked ? 2 : 0
+                height: navButton.checked ? 2 : 0
                 color: theme.pen
             }
         }
