@@ -29,9 +29,9 @@ Os marcadores são opcionais. Texto sem marcador continua sendo uma linha válid
 
 | Marcador | Significado |
 | --- | --- |
-| `•` | Tarefa |
-| `○` | Evento |
-| `–` | Nota |
+| `+` | Tarefa |
+| `=` | Evento |
+| `~` | Nota |
 | `X` | Concluído |
 | `*` | Prioridade |
 | `!` | Inspiração |
@@ -43,11 +43,11 @@ Exemplos:
 
 ```text
 anotar consumo de energia
-• comprar cabo
++ comprar cabo
 X * revisar antena
-– ! ideia para o projeto
-○ consulta às 14h
-• * comprar conector #radio >2027-02-15
+~ ! ideia para o projeto
+= consulta às 14h
++ * comprar conector #radio >2027-02-15
 ```
 
 Aperte Enter para persistir a linha e preparar a próxima captura.

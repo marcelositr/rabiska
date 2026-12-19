@@ -6,6 +6,7 @@ on:
       - main
       - work/phase-1
       - work/phase-2
+      - fix/input-markers-and-qml-warning
   pull_request:
     branches:
       - main

@@ -22,11 +22,11 @@ private slots:
 
     void parsesEventAndInspiredNote()
     {
-        const auto event = EntryParser::parse(QStringLiteral("○ consulta às 14h"));
+        const auto event = EntryParser::parse(QStringLiteral("= consulta às 14h"));
         QCOMPARE(event.entry.kind, EntryKind::Event);
         QCOMPARE(event.entry.text, QStringLiteral("consulta às 14h"));
 
-        const auto note = EntryParser::parse(QStringLiteral("– ! ideia para o projeto"));
+        const auto note = EntryParser::parse(QStringLiteral("~ ! ideia para o projeto"));
         QCOMPARE(note.entry.kind, EntryKind::Note);
         QVERIFY(note.entry.inspiration);
         QCOMPARE(note.entry.text, QStringLiteral("ideia para o projeto"));
@@ -138,7 +138,7 @@ private slots:
 
     void parsesTaskAndCollection()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("• * comprar cabo #radio"));
+        const auto parsed = EntryParser::parse(QStringLiteral("+ * comprar cabo #radio"));
         QCOMPARE(parsed.entry.kind, EntryKind::Task);
         QVERIFY(parsed.entry.priority);
         QCOMPARE(parsed.entry.collection, QStringLiteral("radio"));
@@ -147,7 +147,7 @@ private slots:
 
     void parsesCompletedStatus()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("X • * revisar antena"));
+        const auto parsed = EntryParser::parse(QStringLiteral("X + * revisar antena"));
         QCOMPARE(parsed.entry.kind, EntryKind::Task);
         QCOMPARE(parsed.entry.status, EntryStatus::Done);
         QVERIFY(parsed.entry.priority);
@@ -156,9 +156,9 @@ private slots:
 
     void conflictingTypesRemainLiteral()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("• comprar ○ cabo"));
+        const auto parsed = EntryParser::parse(QStringLiteral("+ comprar = cabo"));
         QCOMPARE(parsed.entry.kind, EntryKind::Common);
-        QCOMPARE(parsed.entry.text, QStringLiteral("• comprar ○ cabo"));
+        QCOMPARE(parsed.entry.text, QStringLiteral("+ comprar = cabo"));
     }
 
     void multipleDestinationsRemainLiteral()
@@ -171,7 +171,7 @@ private slots:
 
     void parsesExactSchedule()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("• revisar antena >2027-02-15"));
+        const auto parsed = EntryParser::parse(QStringLiteral("+ revisar antena >2027-02-15"));
         QCOMPARE(parsed.entry.scheduledDate, QStringLiteral("2027-02-15"));
         QVERIFY(parsed.entry.scheduledMonth.isEmpty());
     }
@@ -289,7 +289,7 @@ private slots:
         {
             EntryRepository source(sourcePath);
             QVERIFY(source.isOpen());
-            Entry entry = Entry::create(QStringLiteral("• tarefa #radio >2027-02"));
+            Entry entry = Entry::create(QStringLiteral("+ tarefa #radio >2027-02"));
             entry.kind = EntryKind::Task;
             entry.priority = true;
             entry.collection = QStringLiteral("radio");
