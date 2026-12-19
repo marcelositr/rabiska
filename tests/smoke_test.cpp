@@ -1,4 +1,5 @@
 #include "EntryParser.h"
+#include "CollectionFavorites.h"
 #include "EntryRepository.h"
 
 #include <QtTest>
@@ -11,6 +12,113 @@ class RabiskaTest final : public QObject
     Q_OBJECT
 
 private slots:
+
+    void collectionFavoritesToggleAndPersistInOrder()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
+        QCoreApplication::setOrganizationName(QStringLiteral("RabiskaTests"));
+        QCoreApplication::setApplicationName(QStringLiteral("CollectionFavorites"));
+        {
+            QSettings settings;
+            settings.clear();
+            settings.sync();
+        }
+
+        {
+            CollectionFavorites favorites;
+            favorites.toggleFavorite(QStringLiteral("radio"));
+            favorites.toggleFavorite(QStringLiteral("Linux"));
+            QCOMPARE(favorites.favorites(),
+                     QStringList({QStringLiteral("radio"), QStringLiteral("Linux")}));
+
+            favorites.toggleFavorite(QStringLiteral("radio"));
+            QCOMPARE(favorites.favorites(), QStringList({QStringLiteral("Linux")}));
+
+            favorites.toggleFavorite(QStringLiteral("radio"));
+            QCOMPARE(favorites.favorites(),
+                     QStringList({QStringLiteral("Linux"), QStringLiteral("radio")}));
+        }
+        {
+            CollectionFavorites reopened;
+            QCOMPARE(reopened.favorites(),
+                     QStringList({QStringLiteral("Linux"), QStringLiteral("radio")}));
+        }
+    }
+
+    void indexPresentationOrdersFavoritesCollectionsAndMonths()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
+        QCoreApplication::setOrganizationName(QStringLiteral("RabiskaTests"));
+        QCoreApplication::setApplicationName(QStringLiteral("IndexPresentation"));
+        {
+            QSettings settings;
+            settings.clear();
+            settings.sync();
+        }
+
+        CollectionFavorites favorites;
+        favorites.toggleFavorite(QStringLiteral("Radio"));
+        favorites.toggleFavorite(QStringLiteral("linux"));
+        favorites.toggleFavorite(QStringLiteral("colecao removida"));
+
+        const QVariantList source{
+            QVariantMap{{QStringLiteral("type"), QStringLiteral("month")},
+                        {QStringLiteral("name"), QStringLiteral("2027-03")},
+                        {QStringLiteral("count"), 4}},
+            QVariantMap{{QStringLiteral("type"), QStringLiteral("collection")},
+                        {QStringLiteral("name"), QStringLiteral("zebra")},
+                        {QStringLiteral("count"), 2}},
+            QVariantMap{{QStringLiteral("type"), QStringLiteral("collection")},
+                        {QStringLiteral("name"), QStringLiteral("radio")},
+                        {QStringLiteral("count"), 3}},
+            QVariantMap{{QStringLiteral("type"), QStringLiteral("month")},
+                        {QStringLiteral("name"), QStringLiteral("2027-01")},
+                        {QStringLiteral("count"), 1}},
+            QVariantMap{{QStringLiteral("type"), QStringLiteral("collection")},
+                        {QStringLiteral("name"), QStringLiteral("Linux")},
+                        {QStringLiteral("count"), 5}},
+            QVariantMap{{QStringLiteral("type"), QStringLiteral("collection")},
+                        {QStringLiteral("name"), QStringLiteral("Alpha")},
+                        {QStringLiteral("count"), 6}}
+        };
+
+        QVariantList rows = favorites.indexRows(source);
+        QStringList labels;
+        for (const QVariant &row : rows) {
+            const QVariantMap item = row.toMap();
+            labels.append(item.value(QStringLiteral("type")).toString() == QStringLiteral("section")
+                              ? item.value(QStringLiteral("title")).toString()
+                              : item.value(QStringLiteral("name")).toString());
+        }
+        QCOMPARE(labels, QStringList({QStringLiteral("Favoritos"), QStringLiteral("radio"),
+                                      QStringLiteral("Linux"), QStringLiteral("Coleções"),
+                                      QStringLiteral("Alpha"), QStringLiteral("zebra"),
+                                      QStringLiteral("Meses"), QStringLiteral("2027-01"),
+                                      QStringLiteral("2027-03")}));
+        QCOMPARE(rows.at(1).toMap().value(QStringLiteral("count")).toInt(), 3);
+
+        favorites.toggleFavorite(QStringLiteral("radio"));
+        rows = favorites.indexRows(source);
+        labels.clear();
+        for (const QVariant &row : rows) {
+            const QVariantMap item = row.toMap();
+            labels.append(item.value(QStringLiteral("type")).toString() == QStringLiteral("section")
+                              ? item.value(QStringLiteral("title")).toString()
+                              : item.value(QStringLiteral("name")).toString());
+        }
+        QCOMPARE(labels, QStringList({QStringLiteral("Favoritos"), QStringLiteral("Linux"),
+                                      QStringLiteral("Coleções"), QStringLiteral("Alpha"),
+                                      QStringLiteral("radio"), QStringLiteral("zebra"),
+                                      QStringLiteral("Meses"), QStringLiteral("2027-01"),
+                                      QStringLiteral("2027-03")}));
+    }
+
     void parsesPlainText()
     {
         const auto parsed = EntryParser::parse(QStringLiteral("anotar consumo de energia"));
