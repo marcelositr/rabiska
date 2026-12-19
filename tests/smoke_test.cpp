@@ -555,8 +555,11 @@ private slots:
         backup.close();
         const qsizetype marker = contents.indexOf(QStringLiteral("<!-- entry -->"));
         QVERIFY(marker >= 0);
-        const QString closingFence = QStringLiteral("\n") + QString(3, QLatin1Char(96));
-        const qsizetype closingFencePosition = contents.indexOf(closingFence, marker);
+        const QString openingFence = QStringLiteral("\n") + QString(3, QLatin1Char(96)) + QStringLiteral("yaml\n");
+        const qsizetype openingFencePosition = contents.indexOf(openingFence, marker);
+        QVERIFY(openingFencePosition >= 0);
+        const QString closingFence = QStringLiteral("\n") + QString(3, QLatin1Char(96)) + QStringLiteral("\n");
+        const qsizetype closingFencePosition = contents.indexOf(closingFence, openingFencePosition + openingFence.size());
         QVERIFY(closingFencePosition >= 0);
         contents.remove(closingFencePosition + 1, 3);
         QVERIFY(backup.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));

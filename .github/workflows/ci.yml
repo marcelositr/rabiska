@@ -11,6 +11,7 @@ on:
       - redesign/notebook-sidebar-layout
       - polish/visual-rhythm-and-proportions
       - feature/index-collection-favorites
+      - fix/markdown-backup-integrity
   pull_request:
     branches:
       - main
