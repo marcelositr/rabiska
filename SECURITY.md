@@ -1,13 +1,17 @@
 # Segurança
 
-O Rabiska é local-first e não exige conta ou nuvem para o uso básico.
+O Rabiska é um aplicativo desktop local-first, em desenvolvimento, que armazena os dados em um banco SQLite local. Não há serviço remoto obrigatório.
 
-Se você encontrar uma vulnerabilidade, não abra uma issue pública com detalhes exploráveis. Use o recurso de relato privado de vulnerabilidades do GitHub, se estiver habilitado, ou entre em contato com o mantenedor pelo perfil do repositório.
+## Relatar uma vulnerabilidade
+
+Não publique detalhes exploráveis em uma issue pública. Use a opção **Report a vulnerability** na aba Security do GitHub, se estiver habilitada para o repositório. Se o recurso não estiver disponível, abra uma issue sem detalhes sensíveis solicitando um canal privado de contato com o mantenedor.
 
 Inclua, quando possível:
 
 - versão ou commit afetado;
-- sistema operacional;
+- distribuição e versão do sistema;
 - passos mínimos para reproduzir;
 - impacto esperado;
 - se dados locais podem ser lidos, alterados ou perdidos.
+
+O projeto é mantido sem SLA formal de resposta. Relatos serão avaliados conforme a disponibilidade do mantenedor.

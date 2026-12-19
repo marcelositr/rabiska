@@ -1,15 +1,46 @@
-build/
-cmake-build-*/
+# Build outputs
+/build/
+/cmake-build-*/
+/out/
+/install/
+
+# CMake and compiler artifacts
 CMakeUserPresets.json
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+Makefile
+.ninja_deps
+.ninja_log
+.ninja_*
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.dll
+*.dylib
+*.exe
+*.app/
+
+# IDEs and editors
 .cache/
 *.user
 *.autosave
 .qtcreator/
 .vscode/
 .idea/
+*.swp
+*.swo
+*~
+
+# Local application data and SQLite sidecars
 *.db
 *.db-shm
 *.db-wal
 *.sqlite
 *.sqlite3
+*.sqlite-shm
+*.sqlite-wal
 .DS_Store

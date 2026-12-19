@@ -1,0 +1,83 @@
+name: CI
+# Every branch push and pull request runs build, tests and rendered QML smoke checks.
+
+on:
+  push:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rabiska-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test (Qt 6)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TZ: UTC
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            cmake \
+            ninja-build \
+            desktop-file-utils \
+            appstream \
+            g++ \
+            qt6-base-dev \
+            qt6-declarative-dev \
+            qt6-declarative-dev-tools \
+            qt6-tools-dev \
+            qt6-tools-dev-tools \
+            libqt6sql6-sqlite \
+            qml6-module-qtquick \
+            qml6-module-qtquick-controls \
+            qml6-module-qtquick-layouts \
+            qml6-module-qtquick-dialogs \
+            qml6-module-qtquick-templates \
+            qml6-module-qtquick-window \
+            qml6-module-qtqml-workerscript
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --verbose
+
+      - name: Validate desktop integration metadata
+        run: |
+          desktop-file-validate data/io.github.marcelositr.Rabiska.desktop
+          appstreamcli validate data/io.github.marcelositr.Rabiska.metainfo.xml
+          python3 -c "import xml.etree.ElementTree as ET; ET.parse('data/io.github.marcelositr.Rabiska.svg'); ET.parse('data/io.github.marcelositr.Rabiska.metainfo.xml')"
+
+      - name: Install to temporary prefix
+        run: cmake --install build --prefix "$RUNNER_TEMP/rabiska-prefix"
+
+      - name: Verify installed layout
+        run: |
+          test -x "$RUNNER_TEMP/rabiska-prefix/bin/rabiska"
+          test -f "$RUNNER_TEMP/rabiska-prefix/share/applications/io.github.marcelositr.Rabiska.desktop"
+          test -f "$RUNNER_TEMP/rabiska-prefix/share/icons/hicolor/scalable/apps/io.github.marcelositr.Rabiska.svg"
+          test -f "$RUNNER_TEMP/rabiska-prefix/share/metainfo/io.github.marcelositr.Rabiska.metainfo.xml"
+
+      - name: Smoke test installed QML application
+        env:
+          QT_QPA_PLATFORM: offscreen
+          RABISKA_CI_SMOKE: "1"
+        run: "$RUNNER_TEMP/rabiska-prefix/bin/rabiska"
