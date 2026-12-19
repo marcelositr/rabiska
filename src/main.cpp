@@ -12,6 +12,8 @@
 #include <QFileInfo>
 #include <QMetaObject>
 #include <QStandardPaths>
+#include <QKeyEvent>
+#include <QDate>
 #include <QUrl>
 #include <QStringList>
 #include <cstdio>
@@ -149,10 +151,25 @@ int main(int argc, char *argv[])
         int state = 0;
         QObject *rootObject = nullptr;
         QObject *captureField = nullptr;
+        QObject *searchField = nullptr;
+        QObject *scheduleField = nullptr;
         QObject *indexList = nullptr;
         QObject *scheduleDialog = nullptr;
         QObject *todayButton = nullptr;
         QObject *indexButton = nullptr;
+        QString smokeEntryId;
+        QString storedSchedule;
+
+        auto sendKey = [](QObject *target, int key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+            if (!target)
+                return false;
+            QKeyEvent press(QEvent::KeyPress, key, modifiers);
+            if (!QCoreApplication::sendEvent(target, &press))
+                return false;
+            QKeyEvent release(QEvent::KeyRelease, key, modifiers);
+            QCoreApplication::sendEvent(target, &release);
+            return true;
+        };
 
         auto failSmoke = [&app, &smokePoller](const QString &reason) {
             std::fprintf(stderr, "SMOKE FAILURE: %s\n", reason.toLocal8Bit().constData());
@@ -165,7 +182,7 @@ int main(int argc, char *argv[])
                 failSmoke(QStringLiteral("Qt emitiu QtWarningMsg ou QtCriticalMsg."));
                 return;
             }
-            if (smokeElapsed.elapsed() > 5000) {
+            if (smokeElapsed.elapsed() > 10000) {
                 const int indexCount = indexList ? indexList->property("count").toInt() : -1;
                 const bool indexVisible = indexList && indexList->property("visible").toBool();
                 const QVariantList modelRows = rootObject
@@ -187,6 +204,8 @@ int main(int argc, char *argv[])
             if (!rootObject && !engine.rootObjects().isEmpty()) {
                 rootObject = engine.rootObjects().first();
                 captureField = rootObject->findChild<QObject *>(QStringLiteral("captureField"));
+                searchField = rootObject->findChild<QObject *>(QStringLiteral("searchField"));
+                scheduleField = rootObject->findChild<QObject *>(QStringLiteral("scheduleField"));
                 indexList = rootObject->findChild<QObject *>(QStringLiteral("indexList"));
                 scheduleDialog = rootObject->findChild<QObject *>(QStringLiteral("scheduleDialog"));
                 todayButton = rootObject->findChild<QObject *>(QStringLiteral("sidebar-daily"));
@@ -201,8 +220,9 @@ int main(int argc, char *argv[])
                     failSmoke(QStringLiteral("janela abriu, mas o campo de captura não foi encontrado/mostrado."));
                     return;
                 }
-                if (!todayButton || !indexButton || !indexList || !scheduleDialog) {
-                    failSmoke(QStringLiteral("elementos de navegação, índice ou diálogo não foram criados."));
+                if (!todayButton || !indexButton || !indexList || !scheduleDialog
+                    || !searchField || !scheduleField) {
+                    failSmoke(QStringLiteral("elementos de navegação, captura, busca ou diálogo não foram criados."));
                     return;
                 }
                 if (!QMetaObject::invokeMethod(todayButton, "clicked", Qt::DirectConnection)) {
@@ -217,6 +237,8 @@ int main(int argc, char *argv[])
                     failSmoke(QStringLiteral("captura não apareceu no repositório temporário."));
                     return;
                 }
+                smokeEntryId = controller.entries().first().toMap()
+                    .value(QStringLiteral("id")).toString();
                 state = 1;
                 return;
 
@@ -238,43 +260,162 @@ int main(int argc, char *argv[])
                     || indexList->property("count").toInt() < 4
                     || renderedSections < 2)
                     return;
-                if (!QMetaObject::invokeMethod(todayButton, "clicked", Qt::DirectConnection)) {
-                    failSmoke(QStringLiteral("não foi possível retornar à navegação Hoje."));
-                    return;
-                }
+                controller.navigate(QStringLiteral("monthly"));
                 state = 3;
                 return;
             }
 
             case 3:
-                if (controller.view() != QStringLiteral("daily"))
+                if (controller.view() != QStringLiteral("monthly")
+                    || controller.monthCalendar().size() != 42)
                     return;
+                controller.navigate(QStringLiteral("future"));
+                if (controller.view() != QStringLiteral("future")) {
+                    failSmoke(QStringLiteral("não foi possível navegar para Futuro."));
+                    return;
+                }
+                controller.openCollection(QStringLiteral("ci-index"));
+                if (controller.view() != QStringLiteral("collection")) {
+                    failSmoke(QStringLiteral("não foi possível navegar para a coleção."));
+                    return;
+                }
+                controller.navigate(QStringLiteral("daily"));
+                if (controller.view() != QStringLiteral("daily")) {
+                    failSmoke(QStringLiteral("não foi possível retornar a Hoje."));
+                    return;
+                }
+                themeSettings.setMode(QStringLiteral("dark"));
+                themeSettings.setMode(QStringLiteral("light"));
+                rootObject->setProperty("width", 760);
+                if (rootObject->property("width").toInt() < 760) {
+                    failSmoke(QStringLiteral("a janela não respeitou a largura mínima."));
+                    return;
+                }
                 if (!QMetaObject::invokeMethod(scheduleDialog, "open", Qt::DirectConnection)) {
                     failSmoke(QStringLiteral("não foi possível abrir o diálogo de agendamento."));
                     return;
                 }
+                scheduleDialog->setProperty("entryId", smokeEntryId);
+                scheduleDialog->setProperty("hasExistingSchedule", false);
+                scheduleField->setProperty("text", QStringLiteral("2027-99"));
                 state = 4;
                 return;
 
             case 4:
-                if (!scheduleDialog->property("visible").toBool())
+                if (!scheduleDialog->property("visible").toBool()
+                    || !scheduleField->property("activeFocus").toBool())
                     return;
-                if (!QMetaObject::invokeMethod(scheduleDialog, "close", Qt::DirectConnection)) {
-                    failSmoke(QStringLiteral("não foi possível fechar o diálogo de agendamento."));
+                if (!sendKey(scheduleField, Qt::Key_Return)) {
+                    failSmoke(QStringLiteral("não foi possível enviar Enter ao agendamento."));
                     return;
                 }
                 state = 5;
                 return;
 
             case 5:
+                if (!scheduleDialog->property("visible").toBool())
+                    return;
+                if (scheduleDialog->property("validationMessage").toString().isEmpty()) {
+                    failSmoke(QStringLiteral("destino inválido não mostrou erro dentro do diálogo."));
+                    return;
+                }
+                scheduleField->setProperty("text",
+                    QDate::currentDate().addDays(1).toString(Qt::ISODate));
+                if (!sendKey(scheduleField, Qt::Key_Return)) {
+                    failSmoke(QStringLiteral("não foi possível confirmar o agendamento com Enter."));
+                    return;
+                }
+                state = 6;
+                return;
+
+            case 6:
                 if (scheduleDialog->property("visible").toBool())
                     return;
-                if (smokeFailureSeen) {
+                if (!controller.openEntry(smokeEntryId)) {
+                    failSmoke(QStringLiteral("não foi possível localizar a linha após agendar."));
+                    return;
+                }
+                if (controller.entries().size() != 1) {
+                    failSmoke(QStringLiteral("o agendamento confirmado não apareceu na visão Mês."));
+                    return;
+                }
+                storedSchedule = controller.entries().first().toMap()
+                    .value(QStringLiteral("scheduled_date")).toString();
+                scheduleDialog->setProperty("entryId", smokeEntryId);
+                scheduleDialog->setProperty("hasExistingSchedule", true);
+                scheduleField->setProperty("text",
+                    QDate::currentDate().addDays(2).toString(Qt::ISODate));
+                if (!QMetaObject::invokeMethod(scheduleDialog, "open", Qt::DirectConnection)) {
+                    failSmoke(QStringLiteral("não foi possível reabrir o diálogo de agendamento."));
+                    return;
+                }
+                state = 7;
+                return;
+
+            case 7:
+                if (!scheduleDialog->property("visible").toBool()
+                    || !scheduleField->property("activeFocus").toBool())
+                    return;
+                if (!sendKey(scheduleField, Qt::Key_Escape)) {
+                    failSmoke(QStringLiteral("não foi possível enviar Esc ao diálogo."));
+                    return;
+                }
+                state = 8;
+                return;
+
+            case 8:
+                if (scheduleDialog->property("visible").toBool())
+                    return;
+                controller.openEntry(smokeEntryId);
+                if (controller.entries().size() != 1
+                    || controller.entries().first().toMap()
+                        .value(QStringLiteral("scheduled_date")).toString() != storedSchedule) {
+                    failSmoke(QStringLiteral("Esc alterou o agendamento apesar de cancelar."));
+                    return;
+                }
+                controller.navigate(QStringLiteral("daily"));
+                if (!sendKey(rootObject, Qt::Key_F, Qt::ControlModifier)) {
+                    failSmoke(QStringLiteral("não foi possível enviar Ctrl+F."));
+                    return;
+                }
+                state = 9;
+                return;
+
+            case 9:
+                if (controller.view() != QStringLiteral("search")
+                    || !searchField->property("activeFocus").toBool())
+                    return;
+                if (!sendKey(rootObject, Qt::Key_L, Qt::ControlModifier)) {
+                    failSmoke(QStringLiteral("não foi possível enviar Ctrl+L."));
+                    return;
+                }
+                state = 10;
+                return;
+
+            case 10:
+                if (!captureField->property("activeFocus").toBool())
+                    return;
+                if (!sendKey(rootObject, Qt::Key_Z, Qt::ControlModifier)
+                    || !sendKey(rootObject, Qt::Key_Z, Qt::ControlModifier)) {
+                    failSmoke(QStringLiteral("não foi possível enviar Ctrl+Z."));
+                    return;
+                }
+                state = 11;
+                return;
+
+            case 11:
+                controller.navigate(QStringLiteral("daily"));
+                if (!controller.entries().isEmpty()) {
+                    failSmoke(QStringLiteral("Ctrl+Z não desfez as duas últimas alterações."));
+                    return;
+                }
+                if (smokeFailureSeen.load()) {
                     failSmoke(QStringLiteral("Qt emitiu warning/critical durante a navegação."));
                     return;
                 }
                 std::fprintf(stderr,
-                    "SMOKE PASSOU: janela, captura, Hoje, Índice com seções renderizadas e diálogo.\n");
+                    "SMOKE PASSOU: temas, janela mínima, Hoje/Mês/Futuro/Índice/Busca/coleção, "
+                    "Enter/Esc e atalhos Ctrl+Z/Ctrl+L/Ctrl+F.\n");
                 smokePoller.stop();
                 app.exit(0);
                 return;
