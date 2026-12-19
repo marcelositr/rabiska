@@ -15,6 +15,8 @@
 #include <QDir>
 #include <QUuid>
 #include <algorithm>
+#include <chrono>
+#include <thread>
 
 namespace {
 QJsonObject entryObject(const Entry &e)
@@ -156,6 +158,108 @@ bool readBlocks(const QString &section, const QString &marker,
     }
     return true;
 }
+
+QString createEntriesTableSql(const QString &tableName)
+{
+    return QStringLiteral(
+        "CREATE TABLE %1 ("
+        "id TEXT PRIMARY KEY, "
+        "text TEXT NOT NULL CHECK(length(trim(text)) > 0), "
+        "kind INTEGER NOT NULL DEFAULT 0 CHECK(kind BETWEEN 0 AND 3), "
+        "status INTEGER NOT NULL DEFAULT 0 CHECK(status BETWEEN 0 AND 2), "
+        "priority INTEGER NOT NULL DEFAULT 0 CHECK(priority IN (0,1)), "
+        "inspiration INTEGER NOT NULL DEFAULT 0 CHECK(inspiration IN (0,1)), "
+        "created_at INTEGER NOT NULL, "
+        "created_local_date TEXT NOT NULL CHECK("
+        "length(created_local_date)=10 AND "
+        "created_local_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND "
+        "date(created_local_date, '+0 days')=created_local_date), "
+        "updated_at INTEGER NOT NULL, "
+        "scheduled_date TEXT CHECK(scheduled_date IS NULL OR ("
+        "length(scheduled_date)=10 AND "
+        "scheduled_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND "
+        "date(scheduled_date, '+0 days')=scheduled_date)), "
+        "scheduled_month TEXT CHECK(scheduled_month IS NULL OR ("
+        "length(scheduled_month)=7 AND "
+        "scheduled_month GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND "
+        "date(scheduled_month || '-01', '+0 days')=scheduled_month || '-01')), "
+        "collection TEXT, "
+        "sort_order INTEGER NOT NULL UNIQUE CHECK(sort_order >= 1), "
+        "CHECK(scheduled_date IS NULL OR scheduled_month IS NULL)"
+        ")").arg(tableName);
+}
+
+QString createHistoryTableSql()
+{
+    return QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS entry_history ("
+        "id TEXT PRIMARY KEY, "
+        "entry_id TEXT NOT NULL REFERENCES entries(id), "
+        "action TEXT NOT NULL, before_json TEXT, after_json TEXT, occurred_at INTEGER NOT NULL"
+        ")");
+}
+
+bool sqliteBusy(const QSqlError &error)
+{
+    const QString native = error.nativeErrorCode();
+    const QString message = error.text();
+    return native == QStringLiteral("5") || native == QStringLiteral("6")
+        || native == QStringLiteral("SQLITE_BUSY") || native == QStringLiteral("SQLITE_LOCKED")
+        || message.contains(QStringLiteral("busy"), Qt::CaseInsensitive)
+        || message.contains(QStringLiteral("locked"), Qt::CaseInsensitive);
+}
+
+bool queryHasTable(QSqlDatabase &database, const QString &name, bool *exists)
+{
+    QSqlQuery query(database);
+    query.prepare(QStringLiteral(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?"));
+    query.addBindValue(name);
+    if (!query.exec())
+        return false;
+    *exists = query.next();
+    return true;
+}
+
+bool runQuickCheck(QSqlDatabase &database, QString *error)
+{
+    QSqlQuery query(database);
+    if (!query.exec(QStringLiteral("PRAGMA quick_check"))) {
+        *error = query.lastError().text();
+        return false;
+    }
+    bool foundResult = false;
+    while (query.next()) {
+        foundResult = true;
+        const QString result = query.value(0).toString();
+        if (result.compare(QStringLiteral("ok"), Qt::CaseInsensitive) != 0) {
+            *error = result;
+            return false;
+        }
+    }
+    if (!foundResult) {
+        *error = QStringLiteral("PRAGMA quick_check não retornou resultado.");
+        return false;
+    }
+    return true;
+}
+
+bool runForeignKeyCheck(QSqlDatabase &database, QString *error)
+{
+    QSqlQuery query(database);
+    if (!query.exec(QStringLiteral("PRAGMA foreign_key_check"))) {
+        *error = query.lastError().text();
+        return false;
+    }
+    if (query.next()) {
+        *error = QStringLiteral("Violação de chave estrangeira na tabela %1, registro %2.")
+            .arg(query.value(0).toString(), query.value(1).toString());
+        return false;
+    }
+    return true;
+}
+
+
 }
 
 EntryRepository::EntryRepository(const QString &databasePath)
@@ -181,19 +285,329 @@ EntryRepository::~EntryRepository()
 bool EntryRepository::isOpen() const { return m_database.isOpen() && m_initialized; }
 QString EntryRepository::errorString() const { return m_error; }
 
-bool EntryRepository::initialize()
+bool EntryRepository::beginImmediate()
 {
-    QSqlQuery query(m_database);
-    const QStringList statements = {
-        QStringLiteral("PRAGMA foreign_keys = ON"),
-        QStringLiteral("CREATE TABLE IF NOT EXISTS entries (id TEXT PRIMARY KEY, text TEXT NOT NULL, kind INTEGER NOT NULL DEFAULT 0 CHECK(kind BETWEEN 0 AND 3), status INTEGER NOT NULL DEFAULT 0 CHECK(status BETWEEN 0 AND 2), priority INTEGER NOT NULL DEFAULT 0, inspiration INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, created_local_date TEXT NOT NULL, updated_at INTEGER NOT NULL, scheduled_date TEXT, scheduled_month TEXT, collection TEXT, sort_order INTEGER NOT NULL UNIQUE, CHECK(scheduled_date IS NULL OR scheduled_month IS NULL))"),
-        QStringLiteral("CREATE TABLE IF NOT EXISTS entry_history (id TEXT PRIMARY KEY, entry_id TEXT NOT NULL REFERENCES entries(id), action TEXT NOT NULL, before_json TEXT, after_json TEXT, occurred_at INTEGER NOT NULL)")
-    };
-    for (const QString &sql : statements) {
-        if (!query.exec(sql)) {
-            m_error = query.lastError().text();
+    static constexpr int maxAttempts = 3;
+    for (int attempt = 0; attempt < maxAttempts; ++attempt) {
+        QSqlQuery query(m_database);
+        if (query.exec(QStringLiteral("BEGIN IMMEDIATE")))
+            return true;
+
+        const QSqlError error = query.lastError();
+        if (!sqliteBusy(error) || attempt + 1 == maxAttempts) {
+            m_error = sqliteBusy(error)
+                ? QStringLiteral("Banco ocupado após %1 tentativas: %2")
+                    .arg(maxAttempts).arg(error.text())
+                : error.text();
             return false;
         }
+        const int delays[] = {100, 250};
+        std::this_thread::sleep_for(std::chrono::milliseconds(delays[attempt]));
+    }
+    return false;
+}
+
+bool EntryRepository::commitImmediate()
+{
+    static constexpr int maxAttempts = 3;
+    for (int attempt = 0; attempt < maxAttempts; ++attempt) {
+        QSqlQuery query(m_database);
+        if (query.exec(QStringLiteral("COMMIT")))
+            return true;
+
+        const QSqlError error = query.lastError();
+        if (!sqliteBusy(error) || attempt + 1 == maxAttempts) {
+            m_error = sqliteBusy(error)
+                ? QStringLiteral("Banco ocupado ao confirmar a transação após %1 tentativas: %2")
+                    .arg(maxAttempts).arg(error.text())
+                : error.text();
+            return false;
+        }
+        const int delays[] = {100, 250};
+        std::this_thread::sleep_for(std::chrono::milliseconds(delays[attempt]));
+    }
+    return false;
+}
+
+void EntryRepository::rollbackImmediate()
+{
+    QSqlQuery query(m_database);
+    if (!query.exec(QStringLiteral("ROLLBACK")) && m_error.isEmpty())
+        m_error = query.lastError().text();
+}
+
+bool EntryRepository::readEntryById(const QString &id, Entry *entry) const
+{
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "SELECT id,text,kind,status,priority,inspiration,created_at,created_local_date,"
+        "updated_at,scheduled_date,scheduled_month,collection,sort_order "
+        "FROM entries WHERE id=?"));
+    query.addBindValue(id);
+    if (!query.exec() || !query.next())
+        return false;
+    *entry = readEntry(query);
+    return true;
+}
+
+bool EntryRepository::updateLocked(const Entry &before, Entry updated,
+                                   const QString &action)
+{
+    updated.id = before.id;
+    updated.createdAt = before.createdAt;
+    updated.createdLocalDate = before.createdLocalDate;
+    updated.sortOrder = before.sortOrder;
+    updated.updatedAt = qMax(QDateTime::currentMSecsSinceEpoch(), before.updatedAt + 1);
+
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "UPDATE entries SET text=?,kind=?,status=?,priority=?,inspiration=?,updated_at=?,"
+        "scheduled_date=?,scheduled_month=?,collection=? WHERE id=? AND updated_at=?"));
+    query.addBindValue(updated.text);
+    query.addBindValue(static_cast<int>(updated.kind));
+    query.addBindValue(static_cast<int>(updated.status));
+    query.addBindValue(updated.priority);
+    query.addBindValue(updated.inspiration);
+    query.addBindValue(updated.updatedAt);
+    query.addBindValue(updated.scheduledDate.isEmpty() ? QVariant() : QVariant(updated.scheduledDate));
+    query.addBindValue(updated.scheduledMonth.isEmpty() ? QVariant() : QVariant(updated.scheduledMonth));
+    query.addBindValue(updated.collection.isEmpty() ? QVariant() : QVariant(updated.collection));
+    query.addBindValue(updated.id);
+    query.addBindValue(before.updatedAt);
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return false;
+    }
+    if (query.numRowsAffected() != 1) {
+        m_error = QStringLiteral(
+            "O registro %1 mudou durante a operação; nenhuma alteração foi aplicada.")
+            .arg(updated.id);
+        return false;
+    }
+    return recordHistory(updated.id, action, snapshot(before), snapshot(updated));
+}
+
+bool EntryRepository::initialize()
+{
+    auto exec = [this](const QString &sql, QString *error = nullptr) {
+        QSqlQuery query(m_database);
+        if (query.exec(sql))
+            return true;
+        if (error)
+            *error = query.lastError().text();
+        else
+            m_error = query.lastError().text();
+        return false;
+    };
+
+    if (!exec(QStringLiteral("PRAGMA busy_timeout=2000"))
+        || !exec(QStringLiteral("PRAGMA foreign_keys=ON")))
+        return false;
+
+    QSqlQuery journalQuery(m_database);
+    bool useWal = journalQuery.exec(QStringLiteral("PRAGMA journal_mode=WAL"))
+        && journalQuery.next()
+        && journalQuery.value(0).toString().compare(QStringLiteral("wal"), Qt::CaseInsensitive) == 0;
+    journalQuery.finish();
+    if (!useWal) {
+        QSqlQuery fallbackQuery(m_database);
+        if (!fallbackQuery.exec(QStringLiteral("PRAGMA journal_mode=DELETE"))
+            || !fallbackQuery.next()
+            || fallbackQuery.value(0).toString().compare(QStringLiteral("delete"), Qt::CaseInsensitive) != 0) {
+            m_error = QStringLiteral(
+                "Não foi possível habilitar WAL nem o modo DELETE de fallback: %1")
+                .arg(fallbackQuery.lastError().text().isEmpty()
+                         ? journalQuery.lastError().text() : fallbackQuery.lastError().text());
+            return false;
+        }
+        fallbackQuery.finish();
+    }
+
+    QString integrityError;
+    if (!runQuickCheck(m_database, &integrityError)) {
+        m_error = QStringLiteral("Banco SQLite corrompido ou inconsistente: %1")
+            .arg(integrityError);
+        return false;
+    }
+
+    QSqlQuery versionQuery(m_database);
+    if (!versionQuery.exec(QStringLiteral("PRAGMA user_version")) || !versionQuery.next()) {
+        m_error = versionQuery.lastError().text();
+        return false;
+    }
+    const int schemaVersion = versionQuery.value(0).toInt();
+    versionQuery.finish();
+    constexpr int currentSchemaVersion = 1;
+    if (schemaVersion > currentSchemaVersion) {
+        m_error = QStringLiteral(
+            "O banco usa schema versão %1, mais novo que a versão %2 suportada por este Rabiska.")
+            .arg(schemaVersion).arg(currentSchemaVersion);
+        return false;
+    }
+    if (schemaVersion < 0) {
+        m_error = QStringLiteral("Versão de schema SQLite inválida.");
+        return false;
+    }
+
+    if (schemaVersion == 0) {
+        if (!exec(QStringLiteral("PRAGMA foreign_keys=OFF")))
+            return false;
+        if (!beginImmediate()) {
+            exec(QStringLiteral("PRAGMA foreign_keys=ON"));
+            return false;
+        }
+
+        auto migrationFailure = [this]() {
+            rollbackImmediate();
+            QSqlQuery foreignKeys(m_database);
+            foreignKeys.exec(QStringLiteral("PRAGMA foreign_keys=ON"));
+            return false;
+        };
+
+        bool hasEntries = false;
+        if (!queryHasTable(m_database, QStringLiteral("entries"), &hasEntries)) {
+            m_error = QStringLiteral("Não foi possível inspecionar o schema legado.");
+            return migrationFailure();
+        }
+
+        if (hasEntries) {
+            QSqlQuery legacy(m_database);
+            if (!legacy.exec(QStringLiteral(
+                    "SELECT id,text,kind,status,priority,inspiration,created_at,created_local_date,"
+                    "updated_at,scheduled_date,scheduled_month,collection,sort_order FROM entries "
+                    "ORDER BY sort_order"))) {
+                m_error = QStringLiteral("Não foi possível validar os registros legados: %1")
+                    .arg(legacy.lastError().text());
+                return migrationFailure();
+            }
+            while (legacy.next()) {
+                const Entry entry = readEntry(legacy);
+                const QString prefix = QStringLiteral(
+                    "Migração cancelada: registro %1 viola a regra ").arg(entry.id);
+                const QString createdDate = legacy.value(7).toString();
+                const QString scheduledDate = legacy.value(9).toString();
+                const QString scheduledMonth = legacy.value(10).toString();
+                QString invalidField;
+                if (entry.text.trimmed().isEmpty())
+                    invalidField = QStringLiteral("text não vazio");
+                else if (legacy.value(4).toInt() != 0 && legacy.value(4).toInt() != 1)
+                    invalidField = QStringLiteral("priority em {0,1}");
+                else if (legacy.value(5).toInt() != 0 && legacy.value(5).toInt() != 1)
+                    invalidField = QStringLiteral("inspiration em {0,1}");
+                else if (static_cast<int>(entry.kind) < 0 || static_cast<int>(entry.kind) > 3)
+                    invalidField = QStringLiteral("kind entre 0 e 3");
+                else if (static_cast<int>(entry.status) < 0 || static_cast<int>(entry.status) > 2)
+                    invalidField = QStringLiteral("status entre 0 e 2");
+                else if (entry.sortOrder < 1)
+                    invalidField = QStringLiteral("sort_order >= 1");
+                else if (!entry.createdLocalDate.isValid()
+                         || entry.createdLocalDate.toString(Qt::ISODate) != createdDate)
+                    invalidField = QStringLiteral("created_local_date em YYYY-MM-DD válido");
+                else if (!scheduledDate.isEmpty()
+                         && (!QDate::fromString(scheduledDate, Qt::ISODate).isValid()
+                             || QDate::fromString(scheduledDate, Qt::ISODate).toString(Qt::ISODate) != scheduledDate))
+                    invalidField = QStringLiteral("scheduled_date em YYYY-MM-DD válido");
+                else if (!scheduledMonth.isEmpty()
+                         && (scheduledMonth.size() != 7
+                             || !QDate::fromString(scheduledMonth + QStringLiteral("-01"), Qt::ISODate).isValid()
+                             || QDate::fromString(scheduledMonth + QStringLiteral("-01"), Qt::ISODate)
+                                    .toString(QStringLiteral("yyyy-MM")) != scheduledMonth))
+                    invalidField = QStringLiteral("scheduled_month em YYYY-MM válido");
+                else if (!scheduledDate.isEmpty() && !scheduledMonth.isEmpty())
+                    invalidField = QStringLiteral("data e mês mutuamente exclusivos");
+
+                if (!invalidField.isEmpty()) {
+                    m_error = prefix + invalidField + QStringLiteral("; nenhum dado foi alterado.");
+                    legacy.finish();
+                    return migrationFailure();
+                }
+            }
+            if (legacy.lastError().isValid()) {
+                m_error = QStringLiteral("Falha ao ler os registros legados: %1")
+                    .arg(legacy.lastError().text());
+                legacy.finish();
+                return migrationFailure();
+            }
+            legacy.finish();
+
+            bool hasTemporaryTable = false;
+            if (!queryHasTable(m_database, QStringLiteral("entries_new"), &hasTemporaryTable)
+                || hasTemporaryTable) {
+                m_error = QStringLiteral(
+                    "Migração cancelada: já existe a tabela temporária entries_new.");
+                return migrationFailure();
+            }
+            QSqlQuery createNew(m_database);
+            if (!createNew.exec(createEntriesTableSql(QStringLiteral("entries_new")))) {
+                m_error = QStringLiteral("Não foi possível criar o schema versão 1: %1")
+                    .arg(createNew.lastError().text());
+                return migrationFailure();
+            }
+            QSqlQuery copy(m_database);
+            if (!copy.exec(QStringLiteral(
+                    "INSERT INTO entries_new(id,text,kind,status,priority,inspiration,created_at,"
+                    "created_local_date,updated_at,scheduled_date,scheduled_month,collection,sort_order) "
+                    "SELECT id,text,kind,status,priority,inspiration,created_at,created_local_date,"
+                    "updated_at,scheduled_date,scheduled_month,collection,sort_order FROM entries"))) {
+                m_error = QStringLiteral("Não foi possível copiar os registros para o schema versão 1: %1")
+                    .arg(copy.lastError().text());
+                return migrationFailure();
+            }
+            if (!exec(QStringLiteral("DROP TABLE entries")))
+                return migrationFailure();
+            if (!exec(QStringLiteral("ALTER TABLE entries_new RENAME TO entries")))
+                return migrationFailure();
+        } else {
+            QSqlQuery createEntries(m_database);
+            if (!createEntries.exec(createEntriesTableSql(QStringLiteral("entries")))) {
+                m_error = createEntries.lastError().text();
+                return migrationFailure();
+            }
+        }
+
+        QSqlQuery createHistory(m_database);
+        if (!createHistory.exec(createHistoryTableSql())) {
+            m_error = createHistory.lastError().text();
+            return migrationFailure();
+        }
+
+        QString checkError;
+        if (!runQuickCheck(m_database, &checkError)
+            || !runForeignKeyCheck(m_database, &checkError)) {
+            m_error = QStringLiteral("Migração cancelada pela verificação de integridade: %1")
+                .arg(checkError);
+            return migrationFailure();
+        }
+
+        if (!exec(QStringLiteral("PRAGMA user_version=1")))
+            return migrationFailure();
+        if (!commitImmediate())
+            return migrationFailure();
+
+        if (!exec(QStringLiteral("PRAGMA foreign_keys=ON")))
+            return false;
+    } else {
+        bool hasEntries = false;
+        bool hasHistory = false;
+        if (!queryHasTable(m_database, QStringLiteral("entries"), &hasEntries)
+            || !queryHasTable(m_database, QStringLiteral("entry_history"), &hasHistory)
+            || !hasEntries || !hasHistory) {
+            m_error = QStringLiteral(
+                "Schema versão 1 incompleto: tabelas entries e entry_history são obrigatórias.");
+            return false;
+        }
+        QString foreignKeyError;
+        if (!runForeignKeyCheck(m_database, &foreignKeyError)) {
+            m_error = QStringLiteral("Banco SQLite possui referências inválidas: %1")
+                .arg(foreignKeyError);
+            return false;
+        }
+    }
+
+    if (!runQuickCheck(m_database, &integrityError)) {
+        m_error = QStringLiteral("Banco SQLite inconsistente após inicialização: %1")
+            .arg(integrityError);
+        return false;
     }
     return true;
 }
@@ -225,20 +639,23 @@ bool EntryRepository::recordHistory(const QString &entryId, const QString &actio
 bool EntryRepository::add(const Entry &entry)
 {
     m_error.clear();
-    if (!m_database.transaction()) {
-        m_error = m_database.lastError().text();
+    if (!beginImmediate())
         return false;
-    }
+
     QSqlQuery orderQuery(m_database);
-    if (!orderQuery.exec(QStringLiteral("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM entries")) || !orderQuery.next()) {
+    if (!orderQuery.exec(QStringLiteral("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM entries"))
+        || !orderQuery.next()) {
         m_error = orderQuery.lastError().text();
-        m_database.rollback();
+        rollbackImmediate();
         return false;
     }
+
     Entry stored = entry;
     stored.sortOrder = orderQuery.value(0).toLongLong();
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("INSERT INTO entries(id,text,kind,status,priority,inspiration,created_at,created_local_date,updated_at,scheduled_date,scheduled_month,collection,sort_order) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)"));
+    query.prepare(QStringLiteral(
+        "INSERT INTO entries(id,text,kind,status,priority,inspiration,created_at,created_local_date,"
+        "updated_at,scheduled_date,scheduled_month,collection,sort_order) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)"));
     query.addBindValue(stored.id);
     query.addBindValue(stored.text);
     query.addBindValue(static_cast<int>(stored.kind));
@@ -252,14 +669,17 @@ bool EntryRepository::add(const Entry &entry)
     query.addBindValue(stored.scheduledMonth.isEmpty() ? QVariant() : QVariant(stored.scheduledMonth));
     query.addBindValue(stored.collection.isEmpty() ? QVariant() : QVariant(stored.collection));
     query.addBindValue(stored.sortOrder);
-    if (!query.exec() || !recordHistory(stored.id, QStringLiteral("created"), QString(), snapshot(stored))) {
-        if (m_error.isEmpty()) m_error = query.lastError().text();
-        m_database.rollback();
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        rollbackImmediate();
         return false;
     }
-    if (!m_database.commit()) {
-        m_error = m_database.lastError().text();
-        m_database.rollback();
+    if (!recordHistory(stored.id, QStringLiteral("created"), QString(), snapshot(stored))) {
+        rollbackImmediate();
+        return false;
+    }
+    if (!commitImmediate()) {
+        rollbackImmediate();
         return false;
     }
     return true;
@@ -268,65 +688,81 @@ bool EntryRepository::add(const Entry &entry)
 bool EntryRepository::update(const Entry &entry, const QString &action)
 {
     m_error.clear();
-    const auto existing = allEntries();
-    const auto it = std::find_if(existing.cbegin(), existing.cend(), [&](const Entry &e) { return e.id == entry.id; });
-    if (it == existing.cend())
+    if (!beginImmediate())
         return false;
-    Entry updated = entry;
-    updated.updatedAt = QDateTime::currentMSecsSinceEpoch();
-    if (!m_database.transaction()) {
-        m_error = m_database.lastError().text();
-        return false;
-    }
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("UPDATE entries SET text=?,kind=?,status=?,priority=?,inspiration=?,updated_at=?,scheduled_date=?,scheduled_month=?,collection=? WHERE id=?"));
-    query.addBindValue(updated.text);
-    query.addBindValue(static_cast<int>(updated.kind));
-    query.addBindValue(static_cast<int>(updated.status));
-    query.addBindValue(updated.priority);
-    query.addBindValue(updated.inspiration);
-    query.addBindValue(updated.updatedAt);
-    query.addBindValue(updated.scheduledDate.isEmpty() ? QVariant() : QVariant(updated.scheduledDate));
-    query.addBindValue(updated.scheduledMonth.isEmpty() ? QVariant() : QVariant(updated.scheduledMonth));
-    query.addBindValue(updated.collection.isEmpty() ? QVariant() : QVariant(updated.collection));
-    query.addBindValue(updated.id);
-    if (!query.exec() || !recordHistory(updated.id, action, snapshot(*it), snapshot(updated))) {
-        if (m_error.isEmpty()) m_error = query.lastError().text();
-        m_database.rollback();
+
+    Entry before;
+    if (!readEntryById(entry.id, &before)) {
+        m_error = QStringLiteral("Registro %1 não encontrado ou não pôde ser lido.")
+            .arg(entry.id);
+        rollbackImmediate();
         return false;
     }
-    if (!m_database.commit()) {
-        m_error = m_database.lastError().text();
-        m_database.rollback();
+    if (entry.updatedAt != before.updatedAt) {
+        m_error = QStringLiteral(
+            "Conflito de edição: o registro %1 foi alterado por outra instância. Recarregue antes de editar.")
+            .arg(entry.id);
+        rollbackImmediate();
         return false;
     }
-    m_undoStack.append(m_lastHistoryId);
+
+    if (!updateLocked(before, entry, action)) {
+        rollbackImmediate();
+        return false;
+    }
+    const QString historyId = m_lastHistoryId;
+    if (!commitImmediate()) {
+        rollbackImmediate();
+        return false;
+    }
+    m_undoStack.append(historyId);
     return true;
 }
 
 bool EntryRepository::setStatus(const QString &id, EntryStatus status)
 {
     m_error.clear();
-    for (const Entry &entry : allEntries()) {
-        if (entry.id == id) {
-            Entry changed = entry;
-            changed.status = status;
-            return update(changed, status == EntryStatus::Done ? QStringLiteral("completed")
-                : status == EntryStatus::Discarded ? QStringLiteral("discarded") : QStringLiteral("reopened"));
-        }
+    if (!beginImmediate())
+        return false;
+
+    Entry before;
+    if (!readEntryById(id, &before)) {
+        m_error = QStringLiteral("Registro %1 não encontrado ou não pôde ser lido.").arg(id);
+        rollbackImmediate();
+        return false;
     }
-    return false;
+    Entry updated = before;
+    updated.status = status;
+    if (!updateLocked(before, updated,
+                      status == EntryStatus::Done ? QStringLiteral("completed")
+                      : status == EntryStatus::Discarded ? QStringLiteral("discarded")
+                      : QStringLiteral("reopened"))) {
+        rollbackImmediate();
+        return false;
+    }
+    const QString historyId = m_lastHistoryId;
+    if (!commitImmediate()) {
+        rollbackImmediate();
+        return false;
+    }
+    m_undoStack.append(historyId);
+    return true;
 }
 
 bool EntryRepository::schedule(const QString &id, const QString &date, const QString &month)
 {
     m_error.clear();
-    if (!date.isEmpty() && (date.size() != 10 || !QDate::fromString(date, Qt::ISODate).isValid())) {
+    if (!date.isEmpty()
+        && (date.size() != 10 || !QDate::fromString(date, Qt::ISODate).isValid()
+            || QDate::fromString(date, Qt::ISODate).toString(Qt::ISODate) != date)) {
         m_error = QStringLiteral("Data inválida. Use YYYY-MM-DD.");
         return false;
     }
-    if (!month.isEmpty() && (month.size() != 7
-        || !QDate::fromString(month + QStringLiteral("-01"), Qt::ISODate).isValid())) {
+    if (!month.isEmpty()
+        && (month.size() != 7
+            || !QDate::fromString(month + QStringLiteral("-01"), Qt::ISODate).isValid()
+            || QDate::fromString(month + QStringLiteral("-01"), Qt::ISODate)
+                   .toString(QStringLiteral("yyyy-MM")) != month)) {
         m_error = QStringLiteral("Mês inválido. Use YYYY-MM.");
         return false;
     }
@@ -334,15 +770,29 @@ bool EntryRepository::schedule(const QString &id, const QString &date, const QSt
         m_error = QStringLiteral("Informe uma data ou um mês, não ambos.");
         return false;
     }
-    for (const Entry &entry : allEntries()) {
-        if (entry.id == id) {
-            Entry changed = entry;
-            changed.scheduledDate = date;
-            changed.scheduledMonth = month;
-            return update(changed, QStringLiteral("migrated"));
-        }
+    if (!beginImmediate())
+        return false;
+
+    Entry before;
+    if (!readEntryById(id, &before)) {
+        m_error = QStringLiteral("Registro %1 não encontrado ou não pôde ser lido.").arg(id);
+        rollbackImmediate();
+        return false;
     }
-    return false;
+    Entry updated = before;
+    updated.scheduledDate = date;
+    updated.scheduledMonth = month;
+    if (!updateLocked(before, updated, QStringLiteral("migrated"))) {
+        rollbackImmediate();
+        return false;
+    }
+    const QString historyId = m_lastHistoryId;
+    if (!commitImmediate()) {
+        rollbackImmediate();
+        return false;
+    }
+    m_undoStack.append(historyId);
+    return true;
 }
 
 Entry EntryRepository::readEntry(const QSqlQuery &query) const
@@ -637,32 +1087,72 @@ bool EntryRepository::undo()
         m_error = QStringLiteral("Nada para desfazer nesta sessão.");
         return false;
     }
-    const QString historyId = m_undoStack.takeLast();
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("SELECT entry_id,before_json FROM entry_history WHERE id=?"));
-    query.addBindValue(historyId);
-    if (!query.exec() || !query.next()) {
-        m_error = query.lastError().text();
+
+    const QString historyId = m_undoStack.constLast();
+    if (!beginImmediate())
+        return false;
+
+    QSqlQuery historyQuery(m_database);
+    historyQuery.prepare(QStringLiteral(
+        "SELECT entry_id,before_json,after_json FROM entry_history WHERE id=?"));
+    historyQuery.addBindValue(historyId);
+    if (!historyQuery.exec() || !historyQuery.next()) {
+        m_error = historyQuery.lastError().text().isEmpty()
+            ? QStringLiteral("A ação de desfazer não existe mais no histórico.")
+            : historyQuery.lastError().text();
+        rollbackImmediate();
         return false;
     }
-    const QString entryId = query.value(0).toString();
-    const QJsonObject before = QJsonDocument::fromJson(query.value(1).toString().toUtf8()).object();
-    Entry restored = entryFromObject(before);
-    restored.updatedAt = QDateTime::currentMSecsSinceEpoch();
+
+    const QString entryId = historyQuery.value(0).toString();
+    const QString beforeJson = historyQuery.value(1).toString();
+    const QString afterJson = historyQuery.value(2).toString();
+    historyQuery.finish();
+
+    QJsonParseError beforeError;
+    const QJsonDocument beforeDocument =
+        QJsonDocument::fromJson(beforeJson.toUtf8(), &beforeError);
+    QJsonParseError afterError;
+    const QJsonDocument afterDocument =
+        QJsonDocument::fromJson(afterJson.toUtf8(), &afterError);
+    if (beforeError.error != QJsonParseError::NoError || !beforeDocument.isObject()
+        || afterError.error != QJsonParseError::NoError || !afterDocument.isObject()) {
+        m_error = QStringLiteral("Não foi possível desfazer: snapshot before/after corrompido.");
+        rollbackImmediate();
+        return false;
+    }
+
+    const QJsonObject beforeObject = beforeDocument.object();
+    const QJsonObject afterObject = afterDocument.object();
+    if (!validEntryObject(beforeObject) || !validEntryObject(afterObject)
+        || beforeObject.value(QStringLiteral("id")).toString() != entryId
+        || afterObject.value(QStringLiteral("id")).toString() != entryId) {
+        m_error = QStringLiteral("Não foi possível desfazer: snapshot before/after inválido.");
+        rollbackImmediate();
+        return false;
+    }
 
     Entry current;
-    for (const Entry &entry : allEntries()) {
-        if (entry.id == entryId) { current = entry; break; }
-    }
-    if (current.id.isEmpty())
+    if (!readEntryById(entryId, &current)) {
+        m_error = QStringLiteral("Não foi possível desfazer: registro %1 não existe mais.")
+            .arg(entryId);
+        rollbackImmediate();
         return false;
+    }
+    if (entryObject(current) != afterObject) {
+        m_error = QStringLiteral(
+            "Desfazer recusado: o registro %1 foi alterado depois desta ação por outra instância.")
+            .arg(entryId);
+        rollbackImmediate();
+        return false;
+    }
 
-    if (!m_database.transaction()) {
-        m_error = m_database.lastError().text();
-        return false;
-    }
+    Entry restored = entryFromObject(beforeObject);
+    restored.updatedAt = qMax(QDateTime::currentMSecsSinceEpoch(), current.updatedAt + 1);
     QSqlQuery updateQuery(m_database);
-    updateQuery.prepare(QStringLiteral("UPDATE entries SET text=?,kind=?,status=?,priority=?,inspiration=?,updated_at=?,scheduled_date=?,scheduled_month=?,collection=? WHERE id=?"));
+    updateQuery.prepare(QStringLiteral(
+        "UPDATE entries SET text=?,kind=?,status=?,priority=?,inspiration=?,updated_at=?,"
+        "scheduled_date=?,scheduled_month=?,collection=? WHERE id=? AND updated_at=?"));
     updateQuery.addBindValue(restored.text);
     updateQuery.addBindValue(static_cast<int>(restored.kind));
     updateQuery.addBindValue(static_cast<int>(restored.status));
@@ -673,16 +1163,28 @@ bool EntryRepository::undo()
     updateQuery.addBindValue(restored.scheduledMonth.isEmpty() ? QVariant() : QVariant(restored.scheduledMonth));
     updateQuery.addBindValue(restored.collection.isEmpty() ? QVariant() : QVariant(restored.collection));
     updateQuery.addBindValue(restored.id);
-    if (!updateQuery.exec() || !recordHistory(restored.id, QStringLiteral("undone"), snapshot(current), snapshot(restored))) {
+    updateQuery.addBindValue(current.updatedAt);
+    if (!updateQuery.exec()) {
         m_error = updateQuery.lastError().text();
-        m_database.rollback();
+        rollbackImmediate();
         return false;
     }
-    if (!m_database.commit()) {
-        m_error = m_database.lastError().text();
-        m_database.rollback();
+    if (updateQuery.numRowsAffected() != 1) {
+        m_error = QStringLiteral("Desfazer falhou: o registro não foi atualizado.");
+        rollbackImmediate();
         return false;
     }
+    if (!recordHistory(restored.id, QStringLiteral("undone"),
+                       snapshot(current), snapshot(restored))) {
+        rollbackImmediate();
+        return false;
+    }
+    if (!commitImmediate()) {
+        rollbackImmediate();
+        return false;
+    }
+
+    m_undoStack.removeLast();
     return true;
 }
 
@@ -892,12 +1394,10 @@ bool EntryRepository::importMarkdown(const QString &path)
         uniqueHistory.insert(id, object);
     }
 
-    if (!m_database.transaction()) {
-        m_error = m_database.lastError().text();
+    if (!beginImmediate())
         return false;
-    }
     auto fail = [this]() {
-        m_database.rollback();
+        rollbackImmediate();
         return false;
     };
 
@@ -1030,9 +1530,8 @@ bool EntryRepository::importMarkdown(const QString &path)
         }
     }
 
-    if (!m_database.commit()) {
-        m_error = m_database.lastError().text();
-        m_database.rollback();
+    if (!commitImmediate()) {
+        rollbackImmediate();
         return false;
     }
     return true;

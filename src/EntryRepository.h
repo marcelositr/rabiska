@@ -34,6 +34,11 @@ public:
 
 private:
     bool initialize();
+    bool beginImmediate();
+    bool commitImmediate();
+    void rollbackImmediate();
+    bool readEntryById(const QString &id, Entry *entry) const;
+    bool updateLocked(const Entry &before, Entry updated, const QString &action);
     bool recordHistory(const QString &entryId, const QString &action,
                        const QString &before, const QString &after);
     QString snapshot(const Entry &entry) const;
