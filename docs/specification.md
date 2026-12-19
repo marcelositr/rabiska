@@ -49,8 +49,10 @@ A localização ativa de um registro segue esta precedência:
 - **Mês:** registros localizados no mês consultado, com calendário e lista cronológica.
 - **Futuro:** registros com destino em mês posterior ao mês atual. Amanhã, ainda no mês atual, não entra em Futuro.
 - **Índice:** meses e coleções derivados dos registros ativos; não há cadastro ou manutenção manual.
-- **Busca:** pesquisa textual simples nos registros.
+- **Busca:** pesquisa textual simples nos registros, sem campo de captura.
 - **Coleção:** consulta dos registros associados à coleção selecionada.
+
+A Busca abre com foco no campo de pesquisa. Quando não há termo, o estado vazio orienta a iniciar uma busca; quando há termo sem resultados, informa **Nada encontrado.**. Não há linha de captura na Busca. A captura continua disponível em Hoje, Mês, Futuro, Índice e Coleção.
 
 Capturado hoje e agendado para fevereiro fica ativo só em fevereiro. Capturado em dezembro e migrado para fevereiro fica ativo só em fevereiro, restando no máximo o fantasma visual em dezembro.
 
@@ -77,6 +79,8 @@ O Índice apresenta seções nesta ordem: **Favoritos**, **Coleções**, **Meses
 Favoritos são aplicáveis somente a coleções. O usuário pode marcar ou desmarcar uma coleção no Índice. A ordem dos favoritos acompanha a ordem em que foram marcados; as demais coleções são ordenadas alfabeticamente sem distinção entre maiúsculas e minúsculas; os meses são ordenados cronologicamente.
 
 A lista de favoritos é uma preferência local salva por `QSettings`. Ela não altera `entries`, não é sincronizada e não é incluída na exportação/importação Markdown. Se uma coleção favorita deixar de existir nos registros, ela não aparece na lista apresentada.
+
+Cada linha do Índice mantém nome à esquerda, quantidade em coluna fixa alinhada à direita e, no extremo direito, uma coluna fixa para o botão de favorito. Meses reservam o mesmo espaço da estrela, sem botão visível, para que suas quantidades permaneçam alinhadas às das coleções. Clicar no nome abre a coleção ou o mês; clicar na estrela apenas alterna o favorito e mantém o Índice aberto.
 
 ## Aparência
 
@@ -128,7 +132,7 @@ Ações disponíveis: concluir/reabrir, descartar, editar inline, agendar/migrar
 
 ## Teclado
 
-- **Ctrl+L**: focar a captura.
+- **Ctrl+L**: focar a captura; na Busca, retornar para Hoje e focar a captura.
 - **Ctrl+F**: abrir a Busca e focar o campo de pesquisa.
 - **Ctrl+Z**: desfazer a última alteração persistida do registro, inclusive com foco na captura, Busca ou editor da linha. Não desfaz texto ainda não persistido nesses campos. Com diálogo modal aberto, o undo local do campo do diálogo é preservado.
 - **Enter** no diálogo de agendamento: confirmar destino.
