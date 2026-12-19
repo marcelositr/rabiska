@@ -492,17 +492,6 @@ ApplicationWindow {
                             spacing: theme.space1
 
                             ToolButton {
-                                visible: modelData.type === "collection"
-                                Layout.preferredWidth: 28
-                                Layout.preferredHeight: theme.indexRowHeight
-                                text: collectionFavorites.isFavorite(String(modelData.name || "")) ? "★" : "☆"
-                                palette.buttonText: text === "★" ? theme.pen : theme.secondaryInk
-                                font.pixelSize: theme.bodySize
-                                background: Item {}
-                                onClicked: collectionFavorites.toggleFavorite(modelData.name)
-                            }
-
-                            ToolButton {
                                 Layout.fillWidth: true
                                 text: (modelData.type === "month" ? "▦ " : "#") + modelData.name
                                 onClicked: {
@@ -519,6 +508,24 @@ ApplicationWindow {
                                     font: parent.font
                                     verticalAlignment: Text.AlignVCenter
                                 }
+                            }
+
+                            ToolButton {
+                                visible: modelData.type === "collection"
+                                Layout.preferredWidth: 28
+                                Layout.preferredHeight: theme.indexRowHeight
+                                text: collectionFavorites.isFavorite(String(modelData.name || "")) ? "★" : "☆"
+                                palette.buttonText: text === "★" ? theme.pen : theme.secondaryInk
+                                font.pixelSize: theme.bodySize
+                                background: Item {}
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: parent.palette.buttonText
+                                    font: parent.font
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: collectionFavorites.toggleFavorite(modelData.name)
                             }
 
                             Label {
