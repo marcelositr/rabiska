@@ -13,6 +13,7 @@ on:
       - feature/index-collection-favorites
       - fix/markdown-backup-integrity
       - fix/rapid-logging-parser-spec
+      - fix/sqlite-schema-concurrency
   pull_request:
     branches:
       - main

@@ -9,7 +9,104 @@
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QSet>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <atomic>
+#include <thread>
 
+namespace {
+QString createLegacyDatabase(const QString &path, const QString &text)
+{
+    const QString connectionName = QStringLiteral("rabiska-legacy-%1")
+        .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    QString error;
+    {
+        QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+        database.setDatabaseName(path);
+        if (!database.open()) {
+            error = database.lastError().text();
+        } else {
+            QSqlQuery query(database);
+            const QStringList statements{
+                QStringLiteral("CREATE TABLE entries ("
+                    "id TEXT PRIMARY KEY, text TEXT NOT NULL, "
+                    "kind INTEGER NOT NULL DEFAULT 0 CHECK(kind BETWEEN 0 AND 3), "
+                    "status INTEGER NOT NULL DEFAULT 0 CHECK(status BETWEEN 0 AND 2), "
+                    "priority INTEGER NOT NULL DEFAULT 0, inspiration INTEGER NOT NULL DEFAULT 0, "
+                    "created_at INTEGER NOT NULL, created_local_date TEXT NOT NULL, "
+                    "updated_at INTEGER NOT NULL, scheduled_date TEXT, scheduled_month TEXT, "
+                    "collection TEXT, sort_order INTEGER NOT NULL UNIQUE, "
+                    "CHECK(scheduled_date IS NULL OR scheduled_month IS NULL))"),
+                QStringLiteral("CREATE TABLE entry_history ("
+                    "id TEXT PRIMARY KEY, entry_id TEXT NOT NULL REFERENCES entries(id), "
+                    "action TEXT NOT NULL, before_json TEXT, after_json TEXT, occurred_at INTEGER NOT NULL)")
+            };
+            for (const QString &sql : statements) {
+                if (!query.exec(sql)) {
+                    error = query.lastError().text();
+                    break;
+                }
+            }
+            if (error.isEmpty()) {
+                const QString entryId = QStringLiteral("11111111-1111-4111-8111-111111111111");
+                const QDate date(2026, 12, 19);
+                const QJsonObject snapshot{
+                    {QStringLiteral("id"), entryId},
+                    {QStringLiteral("text"), text},
+                    {QStringLiteral("kind"), 1},
+                    {QStringLiteral("status"), 0},
+                    {QStringLiteral("priority"), true},
+                    {QStringLiteral("inspiration"), false},
+                    {QStringLiteral("created_at"), 1766100000000LL},
+                    {QStringLiteral("created_local_date"), date.toString(Qt::ISODate)},
+                    {QStringLiteral("updated_at"), 1766100000000LL},
+                    {QStringLiteral("scheduled_date"), QJsonValue(QJsonValue::Null)},
+                    {QStringLiteral("scheduled_month"), QJsonValue(QJsonValue::Null)},
+                    {QStringLiteral("collection"), QStringLiteral("radio")},
+                    {QStringLiteral("sort_order"), 1}
+                };
+                QSqlQuery insert(database);
+                insert.prepare(QStringLiteral(
+                    "INSERT INTO entries(id,text,kind,status,priority,inspiration,created_at,"
+                    "created_local_date,updated_at,scheduled_date,scheduled_month,collection,sort_order) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)"));
+                insert.addBindValue(entryId);
+                insert.addBindValue(text);
+                insert.addBindValue(1);
+                insert.addBindValue(0);
+                insert.addBindValue(1);
+                insert.addBindValue(0);
+                insert.addBindValue(1766100000000LL);
+                insert.addBindValue(date.toString(Qt::ISODate));
+                insert.addBindValue(1766100000000LL);
+                insert.addBindValue(QVariant());
+                insert.addBindValue(QVariant());
+                insert.addBindValue(QStringLiteral("radio"));
+                insert.addBindValue(1);
+                if (!insert.exec()) {
+                    error = insert.lastError().text();
+                } else {
+                    QSqlQuery history(database);
+                    history.prepare(QStringLiteral(
+                        "INSERT INTO entry_history(id,entry_id,action,before_json,after_json,occurred_at) "
+                        "VALUES(?,?,?,NULL,?,?)"));
+                    history.addBindValue(QStringLiteral("22222222-2222-4222-8222-222222222222"));
+                    history.addBindValue(entryId);
+                    history.addBindValue(QStringLiteral("created"));
+                    history.addBindValue(QString::fromUtf8(
+                        QJsonDocument(snapshot).toJson(QJsonDocument::Compact)));
+                    history.addBindValue(1766100000000LL);
+                    if (!history.exec())
+                        error = history.lastError().text();
+                }
+            }
+        }
+        database.close();
+    }
+    QSqlDatabase::removeDatabase(connectionName);
+    return error;
+}
+}
 class RabiskaTest final : public QObject
 {
     Q_OBJECT
@@ -310,6 +407,346 @@ private slots:
         QVERIFY(parsed.entry.scheduledDate.isEmpty());
         QVERIFY(parsed.entry.scheduledMonth.isEmpty());
         QCOMPARE(parsed.entry.text, QStringLiteral("anotar >2027-02-30"));
+    }
+
+    void newDatabaseUsesCurrentSchemaVersion()
+    {
+        QTemporaryDir directory;
+        const QString path = directory.filePath(QStringLiteral("schema-new.sqlite"));
+        {
+            EntryRepository repository(path);
+            QVERIFY2(repository.isOpen(), qPrintable(repository.errorString()));
+            QVERIFY(repository.add(Entry::create(QStringLiteral("schema atual"))));
+        }
+        const QString connectionName = QStringLiteral("rabiska-check-version-new");
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            database.setDatabaseName(path);
+            QVERIFY(database.open());
+            QSqlQuery query(database);
+            QVERIFY(query.exec(QStringLiteral("PRAGMA user_version")));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toInt(), 1);
+            database.close();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+    }
+
+    void legacyVersionZeroMigratesEntriesAndHistory()
+    {
+        QTemporaryDir directory;
+        const QString path = directory.filePath(QStringLiteral("legacy-valid.sqlite"));
+        QCOMPARE(createLegacyDatabase(path, QStringLiteral("registro legado com histórico")), QString());
+        EntryRepository repository(path);
+        QVERIFY2(repository.isOpen(), qPrintable(repository.errorString()));
+        const QList<Entry> entries = repository.allEntries();
+        QCOMPARE(entries.size(), 1);
+        QCOMPARE(entries.first().id, QStringLiteral("11111111-1111-4111-8111-111111111111"));
+        QCOMPARE(entries.first().text, QStringLiteral("registro legado com histórico"));
+        QCOMPARE(entries.first().collection, QStringLiteral("radio"));
+        QCOMPARE(entries.first().sortOrder, qint64(1));
+        QCOMPARE(repository.historyCount(), 1);
+
+        const QString connectionName = QStringLiteral("rabiska-check-version-legacy");
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            database.setDatabaseName(path);
+            QVERIFY(database.open());
+            QSqlQuery query(database);
+            QVERIFY(query.exec(QStringLiteral("PRAGMA user_version")));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toInt(), 1);
+            QVERIFY(query.exec(QStringLiteral("PRAGMA foreign_key_check")));
+            QVERIFY(!query.next());
+            database.close();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+    }
+
+    void futureSchemaVersionIsRejectedWithoutMutation()
+    {
+        QTemporaryDir directory;
+        const QString path = directory.filePath(QStringLiteral("future-version.sqlite"));
+        {
+            EntryRepository repository(path);
+            QVERIFY(repository.isOpen());
+            QVERIFY(repository.add(Entry::create(QStringLiteral("não tocar"))));
+        }
+        const QString connectionName = QStringLiteral("rabiska-set-future-version");
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            database.setDatabaseName(path);
+            QVERIFY(database.open());
+            QSqlQuery query(database);
+            QVERIFY(query.exec(QStringLiteral("PRAGMA user_version=77")));
+            database.close();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+        {
+            EntryRepository unsupported(path);
+            QVERIFY(!unsupported.isOpen());
+            QVERIFY(unsupported.errorString().contains(QStringLiteral("mais novo")));
+        }
+        const QString verifyName = QStringLiteral("rabiska-verify-future-version");
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), verifyName);
+            database.setDatabaseName(path);
+            QVERIFY(database.open());
+            QSqlQuery query(database);
+            QVERIFY(query.exec(QStringLiteral("PRAGMA user_version")));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toInt(), 77);
+            QVERIFY(query.exec(QStringLiteral("SELECT text FROM entries")));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toString(), QStringLiteral("não tocar"));
+            database.close();
+        }
+        QSqlDatabase::removeDatabase(verifyName);
+    }
+
+    void failedLegacyMigrationRollsBackAndKeepsOriginalDatabase()
+    {
+        QTemporaryDir directory;
+        const QString path = directory.filePath(QStringLiteral("legacy-invalid.sqlite"));
+        QCOMPARE(createLegacyDatabase(path, QString()), QString());
+        {
+            EntryRepository repository(path);
+            QVERIFY(!repository.isOpen());
+            QVERIFY(repository.errorString().contains(QStringLiteral("11111111-1111-4111-8111-111111111111")));
+            QVERIFY(repository.errorString().contains(QStringLiteral("text não vazio")));
+        }
+        const QString connectionName = QStringLiteral("rabiska-check-legacy-rollback");
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            database.setDatabaseName(path);
+            QVERIFY(database.open());
+            QSqlQuery query(database);
+            QVERIFY(query.exec(QStringLiteral("PRAGMA user_version")));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toInt(), 0);
+            QVERIFY(query.exec(QStringLiteral("SELECT text FROM entries WHERE id='11111111-1111-4111-8111-111111111111'")));
+            QVERIFY(query.next());
+            QVERIFY(query.value(0).toString().isEmpty());
+            QVERIFY(query.exec(QStringLiteral(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='entries_new'")));
+            QVERIFY(!query.next());
+            database.close();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+    }
+
+    void schemaConstraintsRejectInvalidValues()
+    {
+        QTemporaryDir directory;
+        const QString path = directory.filePath(QStringLiteral("constraints.sqlite"));
+        EntryRepository repository(path);
+        QVERIFY2(repository.isOpen(), qPrintable(repository.errorString()));
+        const QString connectionName = QStringLiteral("rabiska-constraint-probes");
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            database.setDatabaseName(path);
+            QVERIFY(database.open());
+            auto rejected = [&](const QString &text, const QString &createdDate,
+                                int priority, int inspiration,
+                                const QString &scheduledDate, const QString &scheduledMonth,
+                                qint64 order) {
+                QSqlQuery query(database);
+                query.prepare(QStringLiteral(
+                    "INSERT INTO entries(id,text,kind,status,priority,inspiration,created_at,"
+                    "created_local_date,updated_at,scheduled_date,scheduled_month,collection,sort_order) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)"));
+                query.addBindValue(QUuid::createUuid().toString(QUuid::WithoutBraces));
+                query.addBindValue(text);
+                query.addBindValue(0);
+                query.addBindValue(0);
+                query.addBindValue(priority);
+                query.addBindValue(inspiration);
+                query.addBindValue(1766100000000LL);
+                query.addBindValue(createdDate);
+                query.addBindValue(1766100000000LL);
+                query.addBindValue(scheduledDate.isEmpty() ? QVariant() : QVariant(scheduledDate));
+                query.addBindValue(scheduledMonth.isEmpty() ? QVariant() : QVariant(scheduledMonth));
+                query.addBindValue(QVariant());
+                query.addBindValue(order);
+                return !query.exec();
+            };
+            const QString validDate = QStringLiteral("2026-12-19");
+            QVERIFY(rejected(QString(), validDate, 0, 0, QString(), QString(), 10));
+            QVERIFY(rejected(QStringLiteral("data inválida"), QStringLiteral("2027-02-30"),
+                             0, 0, QString(), QString(), 11));
+            QVERIFY(rejected(QStringLiteral("destino inválido"), validDate, 0, 0,
+                             QStringLiteral("2027-02-30"), QString(), 12));
+            QVERIFY(rejected(QStringLiteral("mês inválido"), validDate, 0, 0,
+                             QString(), QStringLiteral("2027-13"), 13));
+            QVERIFY(rejected(QStringLiteral("prioridade inválida"), validDate, 2, 0,
+                             QString(), QString(), 14));
+            QVERIFY(rejected(QStringLiteral("inspiração inválida"), validDate, 0, -1,
+                             QString(), QString(), 15));
+            QVERIFY(rejected(QStringLiteral("ordem inválida"), validDate, 0, 0,
+                             QString(), QString(), 0));
+            database.close();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+        QVERIFY(repository.allEntries().isEmpty());
+    }
+
+    void concurrentCapturesSerializeAndKeepUniqueSortOrders()
+    {
+        QTemporaryDir directory;
+        const QString path = directory.filePath(QStringLiteral("concurrent-captures.sqlite"));
+        {
+            EntryRepository initial(path);
+            QVERIFY2(initial.isOpen(), qPrintable(initial.errorString()));
+        }
+        std::atomic<int> ready{0};
+        std::atomic<int> failures{0};
+        std::atomic<int> successes{0};
+        std::atomic<bool> start{false};
+        auto worker = [&](int workerNumber) {
+            EntryRepository repository(path);
+            if (!repository.isOpen()) {
+                failures.fetch_add(1);
+                ready.fetch_add(1);
+                return;
+            }
+            ready.fetch_add(1);
+            while (!start.load())
+                std::this_thread::yield();
+            for (int i = 0; i < 12; ++i) {
+                const QString text = QStringLiteral("instância %1 registro %2")
+                    .arg(workerNumber).arg(i);
+                if (repository.add(Entry::create(text)))
+                    successes.fetch_add(1);
+                else
+                    failures.fetch_add(1);
+            }
+        };
+        std::thread first(worker, 1);
+        std::thread second(worker, 2);
+        while (ready.load() < 2)
+            std::this_thread::yield();
+        start.store(true);
+        first.join();
+        second.join();
+        QCOMPARE(failures.load(), 0);
+        QCOMPARE(successes.load(), 24);
+
+        EntryRepository verify(path);
+        QVERIFY2(verify.isOpen(), qPrintable(verify.errorString()));
+        const QList<Entry> entries = verify.allEntries();
+        QCOMPARE(entries.size(), 24);
+        QSet<qint64> orders;
+        for (const Entry &entry : entries)
+            orders.insert(entry.sortOrder);
+        QCOMPARE(orders.size(), 24);
+        QCOMPARE(verify.historyCount(), 24);
+    }
+
+    void concurrentStaleEditIsRejectedAndHistoryBeforeIsCoherent()
+    {
+        QTemporaryDir directory;
+        const QString path = directory.filePath(QStringLiteral("concurrent-edit.sqlite"));
+        EntryRepository first(path);
+        QVERIFY2(first.isOpen(), qPrintable(first.errorString()));
+        QVERIFY(first.add(Entry::create(QStringLiteral("original"))));
+        EntryRepository second(path);
+        QVERIFY2(second.isOpen(), qPrintable(second.errorString()));
+        Entry stale = second.allEntries().first();
+        Entry current = first.allEntries().first();
+        current.text = QStringLiteral("alteração da primeira instância");
+        QVERIFY(first.update(current));
+        stale.text = QStringLiteral("alteração antiga da segunda instância");
+        QVERIFY(!second.update(stale));
+        QVERIFY(second.errorString().contains(QStringLiteral("Conflito de edição")));
+        const QList<Entry> stored = first.allEntries();
+        QCOMPARE(stored.size(), 1);
+        QCOMPARE(stored.first().text, QStringLiteral("alteração da primeira instância"));
+        QCOMPARE(first.historyCount(), 2);
+
+        const QString connectionName = QStringLiteral("rabiska-check-edit-history");
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            database.setDatabaseName(path);
+            QVERIFY(database.open());
+            QSqlQuery query(database);
+            QVERIFY(query.exec(QStringLiteral(
+                "SELECT before_json,after_json FROM entry_history WHERE action='edited'")));
+            QVERIFY(query.next());
+            const QJsonObject before = QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object();
+            const QJsonObject after = QJsonDocument::fromJson(query.value(1).toString().toUtf8()).object();
+            QCOMPARE(before.value(QStringLiteral("text")).toString(), QStringLiteral("original"));
+            QCOMPARE(after.value(QStringLiteral("text")).toString(),
+                     QStringLiteral("alteração da primeira instância"));
+            database.close();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+    }
+
+    void failedUndoKeepsActionAndCorruptBeforeReportsError()
+    {
+        QTemporaryDir directory;
+        const QString path = directory.filePath(QStringLiteral("undo-corrupt-before.sqlite"));
+        EntryRepository repository(path);
+        QVERIFY2(repository.isOpen(), qPrintable(repository.errorString()));
+        QVERIFY(repository.add(Entry::create(QStringLiteral("antes"))));
+        Entry changed = repository.allEntries().first();
+        changed.text = QStringLiteral("depois");
+        QVERIFY(repository.update(changed));
+
+        const QString connectionName = QStringLiteral("rabiska-corrupt-before");
+        QString beforeJson;
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            database.setDatabaseName(path);
+            QVERIFY(database.open());
+            QSqlQuery query(database);
+            QVERIFY(query.exec(QStringLiteral(
+                "SELECT before_json FROM entry_history WHERE action='edited'")));
+            QVERIFY(query.next());
+            beforeJson = query.value(0).toString();
+            QSqlQuery corrupt(database);
+            QVERIFY(corrupt.exec(QStringLiteral(
+                "UPDATE entry_history SET before_json='not-json' WHERE action='edited'")));
+            database.close();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+        QVERIFY(!repository.undo());
+        QVERIFY(repository.errorString().contains(QStringLiteral("corrompido")));
+
+        const QString restoreName = QStringLiteral("rabiska-restore-before");
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), restoreName);
+            database.setDatabaseName(path);
+            QVERIFY(database.open());
+            QSqlQuery restore(database);
+            restore.prepare(QStringLiteral("UPDATE entry_history SET before_json=? WHERE action='edited'"));
+            restore.addBindValue(beforeJson);
+            QVERIFY(restore.exec());
+            database.close();
+        }
+        QSqlDatabase::removeDatabase(restoreName);
+        QVERIFY2(repository.undo(), qPrintable(repository.errorString()));
+        QCOMPARE(repository.allEntries().first().text, QStringLiteral("antes"));
+    }
+
+    void undoRejectsStateChangedByAnotherInstance()
+    {
+        QTemporaryDir directory;
+        const QString path = directory.filePath(QStringLiteral("undo-divergent.sqlite"));
+        EntryRepository first(path);
+        QVERIFY2(first.isOpen(), qPrintable(first.errorString()));
+        QVERIFY(first.add(Entry::create(QStringLiteral("original"))));
+        EntryRepository second(path);
+        QVERIFY2(second.isOpen(), qPrintable(second.errorString()));
+        Entry firstEdit = first.allEntries().first();
+        firstEdit.text = QStringLiteral("edição A");
+        QVERIFY(first.update(firstEdit));
+        Entry secondEdit = second.allEntries().first();
+        secondEdit.text = QStringLiteral("edição B");
+        QVERIFY(second.update(secondEdit));
+        QVERIFY(!first.undo());
+        QVERIFY(first.errorString().contains(QStringLiteral("Desfazer recusado")));
+        QCOMPARE(first.allEntries().first().text, QStringLiteral("edição B"));
     }
 
     void preservesInternalWhitespace()

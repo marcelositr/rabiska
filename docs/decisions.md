@@ -55,3 +55,13 @@ Decisões fechadas antes da implementação da Fatia 1.
 - A primeira hashtag válida é a coleção; as seguintes ficam no texto. Hashtag pode ser seguida por pontuação, que permanece no texto. O nome aceita letras/números Unicode, `_` e `-`.
 - Destinos são contados depois da validação calendárica: destino inválido fica literal; um destino válido é aplicado mesmo com destinos inválidos presentes; dois ou mais válidos permanecem todos literais.
 - O parser remove somente o intervalo do token reconhecido, nunca outras ocorrências iguais ou texto comum.
+
+## Schema SQLite e concorrência
+
+- 2026-12-19: PRAGMA user_version passa a versionar o banco. A versão 1 é o primeiro schema versionado; bancos sem versão (0) são reconhecidos como o schema legado atual e migrados transacionalmente. Versões futuras são recusadas sem alteração.
+- A migração 0→1 recria entries dentro da transação para aplicar CHECKs de texto, datas, booleanos e ordem. Antes da cópia, todos os registros legados são validados; qualquer violação aborta a migração inteira com o ID e o campo, preservando o banco original sem descarte automático.
+- A inicialização executa PRAGMA quick_check e PRAGMA foreign_key_check. Corrupção ou referências inválidas impedem a abertura; não há recriação automática.
+- O SQLite usa busy_timeout=2000 e tenta journal_mode=WAL. Se WAL não estiver disponível, usa journal_mode=DELETE; se ambos falharem, a abertura é recusada.
+- Escritas usam BEGIN IMMEDIATE. Em SQLITE_BUSY/SQLITE_LOCKED, há no máximo três tentativas, com pausas de 100 ms e 250 ms entre elas; o esgotamento retorna erro, sem transação parcial.
+- add calcula MAX(sort_order)+1 dentro da transação imediata. Edições com versão updated_at obsoleta são recusadas para impedir lost update. setStatus e schedule leem o estado atual já dentro da mesma transação.
+- undo valida before_json e after_json, exige que o registro atual corresponda ao snapshot after e só remove a ação da pilha depois do commit. Divergência ou falha preserva a ação na pilha.
