@@ -262,7 +262,8 @@ bool runForeignKeyCheck(QSqlDatabase &database, QString *error)
 
 }
 
-EntryRepository::EntryRepository(const QString &databasePath)
+EntryRepository::EntryRepository(const QString &databasePath, TodayProvider todayProvider)
+    : m_todayProvider(std::move(todayProvider))
 {
     m_connectionName = QStringLiteral("rabiska-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
     m_database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connectionName);
@@ -284,6 +285,16 @@ EntryRepository::~EntryRepository()
 
 bool EntryRepository::isOpen() const { return m_database.isOpen() && m_initialized; }
 QString EntryRepository::errorString() const { return m_error; }
+
+QDate EntryRepository::today() const
+{
+    return m_todayProvider ? m_todayProvider() : QDate::currentDate();
+}
+
+QVariantList EntryRepository::entriesForToday(bool includeDiscarded) const
+{
+    return entriesForDate(today(), includeDiscarded);
+}
 
 bool EntryRepository::beginImmediate()
 {
@@ -1022,6 +1033,11 @@ QVariantList EntryRepository::migrationGhostsForMonth(const QDate &monthDate) co
 }
 
 
+QVariantList EntryRepository::futureEntries() const
+{
+    return futureEntries(today());
+}
+
 QVariantList EntryRepository::futureEntries(const QDate &currentDate) const
 {
     QList<Entry> matches;
@@ -1246,7 +1262,20 @@ bool EntryRepository::exportMarkdown(const QString &path) const
         return false;
     }
 
-    QString output = QStringLiteral("---\nformat_id: entry-stream\nformat_version: 1\nexported_at: %1\n---\n\n# Entries\n\n")
+    QSqlQuery beginQuery(m_database);
+    if (!beginQuery.exec(QStringLiteral("BEGIN"))) {
+        self->m_error = beginQuery.lastError().text();
+        return false;
+    }
+    auto rollbackSnapshot = [this, self]() {
+        QSqlQuery rollbackQuery(m_database);
+        if (!rollbackQuery.exec(QStringLiteral("ROLLBACK")) && self->m_error.isEmpty())
+            self->m_error = rollbackQuery.lastError().text();
+        return false;
+    };
+
+    QString output = QStringLiteral(
+        "---\nformat_id: entry-stream\nformat_version: 1\nexported_at: %1\n---\n\n# Entries\n\n")
         .arg(QDateTime::currentMSecsSinceEpoch());
 
     QSqlQuery entriesQuery(m_database);
@@ -1254,8 +1283,9 @@ bool EntryRepository::exportMarkdown(const QString &path) const
             "SELECT id,text,kind,status,priority,inspiration,created_at,created_local_date,updated_at,"
             "scheduled_date,scheduled_month,collection,sort_order FROM entries ORDER BY sort_order"))) {
         self->m_error = entriesQuery.lastError().text();
-        return false;
+        return rollbackSnapshot();
     }
+
     const QString yamlFence = QString(3, QLatin1Char(96)) + QStringLiteral("yaml");
     const QString fence = QString(3, QLatin1Char(96));
     while (entriesQuery.next()) {
@@ -1264,8 +1294,10 @@ bool EntryRepository::exportMarkdown(const QString &path) const
     }
     if (entriesQuery.lastError().isValid()) {
         self->m_error = entriesQuery.lastError().text();
-        return false;
+        entriesQuery.finish();
+        return rollbackSnapshot();
     }
+    entriesQuery.finish();
 
     output += QStringLiteral("# History\n\n");
     QSqlQuery historyQuery(m_database);
@@ -1273,27 +1305,37 @@ bool EntryRepository::exportMarkdown(const QString &path) const
             "SELECT id,entry_id,action,before_json,after_json,occurred_at "
             "FROM entry_history ORDER BY occurred_at,id"))) {
         self->m_error = historyQuery.lastError().text();
-        return false;
+        return rollbackSnapshot();
     }
+
     while (historyQuery.next()) {
         QJsonValue beforeValue(QJsonValue::Null);
         QJsonValue afterValue(QJsonValue::Null);
         if (!historyQuery.value(3).isNull()) {
-            const QJsonDocument beforeDocument = QJsonDocument::fromJson(historyQuery.value(3).toString().toUtf8());
-            if (!beforeDocument.isObject()) {
-                self->m_error = QStringLiteral("Não foi possível ler um snapshot do histórico durante a exportação.");
-                return false;
+            QJsonParseError parseError;
+            const QJsonDocument beforeDocument = QJsonDocument::fromJson(
+                historyQuery.value(3).toString().toUtf8(), &parseError);
+            if (parseError.error != QJsonParseError::NoError || !beforeDocument.isObject()) {
+                self->m_error = QStringLiteral(
+                    "Não foi possível ler um snapshot before do histórico durante a exportação.");
+                historyQuery.finish();
+                return rollbackSnapshot();
             }
             beforeValue = beforeDocument.object();
         }
         if (!historyQuery.value(4).isNull()) {
-            const QJsonDocument afterDocument = QJsonDocument::fromJson(historyQuery.value(4).toString().toUtf8());
-            if (!afterDocument.isObject()) {
-                self->m_error = QStringLiteral("Não foi possível ler um snapshot do histórico durante a exportação.");
-                return false;
+            QJsonParseError parseError;
+            const QJsonDocument afterDocument = QJsonDocument::fromJson(
+                historyQuery.value(4).toString().toUtf8(), &parseError);
+            if (parseError.error != QJsonParseError::NoError || !afterDocument.isObject()) {
+                self->m_error = QStringLiteral(
+                    "Não foi possível ler um snapshot after do histórico durante a exportação.");
+                historyQuery.finish();
+                return rollbackSnapshot();
             }
             afterValue = afterDocument.object();
         }
+
         const QJsonObject history{
             {QStringLiteral("id"), historyQuery.value(0).toString()},
             {QStringLiteral("entry_id"), historyQuery.value(1).toString()},
@@ -1307,6 +1349,15 @@ bool EntryRepository::exportMarkdown(const QString &path) const
     }
     if (historyQuery.lastError().isValid()) {
         self->m_error = historyQuery.lastError().text();
+        historyQuery.finish();
+        return rollbackSnapshot();
+    }
+    historyQuery.finish();
+
+    QSqlQuery commitQuery(m_database);
+    if (!commitQuery.exec(QStringLiteral("COMMIT"))) {
+        self->m_error = commitQuery.lastError().text();
+        rollbackSnapshot();
         return false;
     }
 

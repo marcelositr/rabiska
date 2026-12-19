@@ -5,12 +5,15 @@
 #include <QSqlDatabase>
 #include <QVariantList>
 #include <QList>
+#include <functional>
 
 class QSqlQuery;
 
 class EntryRepository final {
 public:
-    explicit EntryRepository(const QString &databasePath);
+    using TodayProvider = std::function<QDate()>;
+
+    explicit EntryRepository(const QString &databasePath, TodayProvider todayProvider = {});
     ~EntryRepository();
 
     bool isOpen() const;
@@ -21,9 +24,12 @@ public:
     bool toggleCompletion(const QString &id);
     bool schedule(const QString &id, const QString &date, const QString &month);
     bool undo();
+    QDate today() const;
+    QVariantList entriesForToday(bool includeDiscarded = false) const;
     QVariantList entriesForDate(const QDate &date, bool includeDiscarded = false) const;
     QVariantList entriesForMonth(const QDate &month, bool includeDiscarded = false) const;
     QVariantList migrationGhostsForMonth(const QDate &month) const;
+    QVariantList futureEntries() const;
     QVariantList futureEntries(const QDate &currentDate) const;
     QVariantList searchEntries(const QString &term) const;
     QVariantList entriesForCollection(const QString &collection) const;
@@ -46,6 +52,7 @@ private:
     Entry readEntry(const QSqlQuery &query) const;
 
     QSqlDatabase m_database;
+    TodayProvider m_todayProvider;
     bool m_initialized = false;
     QString m_connectionName;
     QString m_error;

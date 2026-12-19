@@ -5,15 +5,19 @@
 #include <QDir>
 #include <QUrl>
 #include <QHash>
+#include <utility>
 
-CaptureController::CaptureController(QObject *parent)
+CaptureController::CaptureController(QObject *parent, const QString &databasePath,
+                                         EntryRepository::TodayProvider todayProvider)
     : QObject(parent)
-    , m_repository([] {
+    , m_repository(databasePath.isEmpty() ? [] {
         const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
         QDir().mkpath(directory);
         return directory + QStringLiteral("/rabiska.sqlite");
-    }())
+    }() : databasePath, std::move(todayProvider))
 {
+    const QDate current = m_repository.today();
+    m_month = QDate(current.year(), current.month(), 1);
     if (!m_repository.isOpen())
         m_error = m_repository.errorString();
 }
@@ -26,14 +30,14 @@ QVariantList CaptureController::entries() const
         return result;
     }
     if (m_view == QStringLiteral("future"))
-        return m_repository.futureEntries(QDate::currentDate());
+        return m_repository.futureEntries();
     if (m_view == QStringLiteral("search"))
         return m_repository.searchEntries(m_searchTerm);
     if (m_view == QStringLiteral("collection"))
         return m_repository.entriesForCollection(m_collection);
     if (m_view == QStringLiteral("index"))
         return {};
-    return m_repository.entriesForDate(QDate::currentDate(), m_showDiscarded);
+    return m_repository.entriesForToday(m_showDiscarded);
 }
 
 QVariantList CaptureController::indexItems() const
@@ -72,7 +76,7 @@ QVariantList CaptureController::monthCalendar() const
             {QStringLiteral("day"), QString::number(day)},
             {QStringLiteral("date"), isoDate},
             {QStringLiteral("count"), counts.value(isoDate)},
-            {QStringLiteral("today"), date == QDate::currentDate()}
+            {QStringLiteral("today"), date == m_repository.today()}
         });
     }
     return cells;

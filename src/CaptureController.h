@@ -15,7 +15,9 @@ class CaptureController final : public QObject {
     Q_PROPERTY(QString searchTerm READ searchTerm NOTIFY entriesChanged)
     Q_PROPERTY(bool showingDiscarded READ showingDiscarded NOTIFY entriesChanged)
 public:
-    explicit CaptureController(QObject *parent = nullptr);
+    explicit CaptureController(QObject *parent = nullptr,
+                                const QString &databasePath = QString(),
+                                EntryRepository::TodayProvider todayProvider = {});
     QVariantList entries() const;
     QVariantList indexItems() const;
     QString error() const;
@@ -55,6 +57,6 @@ private:
     QString m_view = QStringLiteral("daily");
     QString m_searchTerm;
     QString m_collection;
-    QDate m_month = QDate::currentDate().addDays(1 - QDate::currentDate().day());
+    QDate m_month;
     bool m_showDiscarded = false;
 };
