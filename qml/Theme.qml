@@ -9,7 +9,8 @@ QtObject {
     readonly property color rule: themeSettings.mode === "dark" ? "#3A332B" : "#E4DACA"
     readonly property color pen: themeSettings.mode === "dark" ? "#7FA8E0" : "#2456A6"
     readonly property color subtleSurface: surface
-    readonly property color error: pen
+    // Error text is distinct from the blue pen and exceeds 4.5:1 contrast on paper/surface.
+    readonly property color error: themeSettings.mode === "dark" ? "#FF8A80" : "#9B2626"
     readonly property bool dark: themeSettings.mode === "dark"
 
     // Tipografia

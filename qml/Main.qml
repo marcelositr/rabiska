@@ -16,6 +16,15 @@ ApplicationWindow {
 
     Theme { id: theme }
 
+    component FocusOverlay: Rectangle {
+        anchors.fill: parent
+        color: "transparent"
+        border.color: theme.pen
+        border.width: parent && parent.activeFocus ? 2 : 0
+        radius: 2
+        z: 1000
+    }
+
     palette.window: theme.paper
     palette.windowText: theme.ink
     palette.base: theme.surface
@@ -57,20 +66,54 @@ ApplicationWindow {
                 font.weight: sidebarButton.checked ? Font.DemiBold : Font.Normal
             }
         }
-    }
+    
+                FocusOverlay {}
+            
+                FocusOverlay {}
+            }
 
-    property var indexRows: collectionFavorites.indexRows(captureController.indexItems)
+    property var indexRows: []
     property int renderedIndexSectionCount: 0
 
+    Shortcut {
+        sequence: "Ctrl+Z"
+        context: Qt.WindowShortcut
+        enabled: !scheduleDialog.visible && !exportDialog.visible && !importDialog.visible
+        onActivated: captureController.undo()
+    }
+
+    Shortcut {
+        sequence: "Ctrl+L"
+        context: Qt.WindowShortcut
+        enabled: !scheduleDialog.visible && !exportDialog.visible && !importDialog.visible
+        onActivated: captureField.forceActiveFocus()
+    }
+
+    Shortcut {
+        sequence: "Ctrl+F"
+        context: Qt.WindowShortcut
+        enabled: !scheduleDialog.visible && !exportDialog.visible && !importDialog.visible
+        onActivated: {
+            captureController.navigate("search")
+            Qt.callLater(function() { searchField.forceActiveFocus() })
+        }
+    }
+
+    function refreshIndexRows() {
+        if (captureController.view !== "index")
+            return
+        indexRows = collectionFavorites.indexRows(captureController.indexItems)
+    }
 
     Connections {
         target: captureController
-        function onEntriesChanged() { window.indexRows = collectionFavorites.indexRows(captureController.indexItems) }
+        function onViewChanged() { window.refreshIndexRows() }
+        function onIndexItemsChanged() { window.refreshIndexRows() }
     }
 
     Connections {
         target: collectionFavorites
-        function onFavoritesChanged() { window.indexRows = collectionFavorites.indexRows(captureController.indexItems) }
+        function onFavoritesChanged() { window.refreshIndexRows() }
     }
 
     FileDialog {
@@ -97,6 +140,8 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         standardButtons: Dialog.NoButton
         property string entryId: ""
+        property string validationMessage: ""
+        property bool hasExistingSchedule: false
 
         header: Label {
             leftPadding: theme.space2
@@ -113,6 +158,7 @@ ApplicationWindow {
 
             TextField {
                 id: scheduleField
+                objectName: "scheduleField"
                 Layout.fillWidth: true
                 Layout.preferredHeight: theme.captureHeight
                 placeholderText: qsTr("2027-02 ou 2027-02-14")
@@ -126,6 +172,17 @@ ApplicationWindow {
                     border.width: scheduleField.activeFocus ? 2 : 1
                     radius: 2
                 }
+                onAccepted: scheduleDialogButton.clicked()
+                Keys.onEscapePressed: scheduleDialog.reject()
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: scheduleDialog.validationMessage.length > 0
+                text: scheduleDialog.validationMessage
+                color: theme.error
+                font.pixelSize: theme.utilitySize
+                wrapMode: Text.WordWrap
             }
 
             Label {
@@ -143,14 +200,44 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
 
             Button {
+                visible: scheduleDialog.hasExistingSchedule
+                text: qsTr("Remover agendamento")
+                Layout.preferredHeight: theme.sidebarItemHeight
+                onClicked: {
+                    if (captureController.removeSchedule(scheduleDialog.entryId))
+                        scheduleDialog.close()
+                    else
+                        scheduleDialog.validationMessage = captureController.error
+                }
+                background: Rectangle {
+                    color: theme.surface
+                    border.color: scheduleRemoveButton.activeFocus ? theme.pen : theme.rule
+                    border.width: scheduleRemoveButton.activeFocus ? 2 : 1
+                    radius: 2
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: theme.secondaryInk
+                    font.pixelSize: theme.utilitySize
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                id: scheduleRemoveButton
+            
+                FocusOverlay {}
+            }
+
+            Button {
                 text: qsTr("Cancelar")
                 Layout.preferredHeight: theme.sidebarItemHeight
                 onClicked: scheduleDialog.reject()
                 background: Rectangle {
                     color: theme.surface
-                    border.color: theme.rule
+                    border.color: scheduleCancelButton.activeFocus ? theme.pen : theme.rule
+                    border.width: scheduleCancelButton.activeFocus ? 2 : 1
                     radius: 2
                 }
+                id: scheduleCancelButton
                 contentItem: Text {
                     text: parent.text
                     color: theme.ink
@@ -158,6 +245,8 @@ ApplicationWindow {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
+            
+                FocusOverlay {}
             }
 
             Button {
@@ -165,10 +254,19 @@ ApplicationWindow {
                 text: qsTr("Agendar/migrar")
                 highlighted: true
                 Layout.preferredHeight: theme.sidebarItemHeight
-                onClicked: scheduleDialog.accept()
+                onClicked: {
+                    if (captureController.schedule(scheduleDialog.entryId, scheduleField.text.trim())) {
+                        scheduleDialog.validationMessage = ""
+                        scheduleDialog.close()
+                    } else {
+                        scheduleDialog.validationMessage = captureController.error
+                        scheduleField.forceActiveFocus()
+                    }
+                }
                 background: Rectangle {
                     color: scheduleDialogButton.highlighted ? theme.pen : theme.surface
-                    border.color: theme.pen
+                    border.color: scheduleDialogButton.activeFocus ? theme.pen : theme.rule
+                    border.width: scheduleDialogButton.activeFocus ? 2 : 1
                     radius: 2
                 }
                 contentItem: Text {
@@ -179,11 +277,16 @@ ApplicationWindow {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
+            
+                FocusOverlay {}
             }
         }
 
-        onAccepted: captureController.schedule(entryId, scheduleField.text.trim())
-        onOpened: scheduleField.forceActiveFocus()
+        onOpened: {
+            validationMessage = ""
+            scheduleField.forceActiveFocus()
+        }
+        Keys.onEscapePressed: scheduleDialog.reject()
 
         background: Rectangle {
             color: theme.surface
@@ -229,11 +332,21 @@ ApplicationWindow {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: theme.sidebarGap
-                    SidebarButton { text: qsTr("Hoje"); destination: "daily" }
-                    SidebarButton { text: qsTr("Mês"); destination: "monthly" }
-                    SidebarButton { text: qsTr("Futuro"); destination: "future" }
-                    SidebarButton { text: qsTr("Índice"); destination: "index" }
-                    SidebarButton { text: qsTr("Busca"); destination: "search" }
+                    SidebarButton { text: qsTr("Hoje"); destination: "daily" 
+                FocusOverlay {}
+            }
+                    SidebarButton { text: qsTr("Mês"); destination: "monthly" 
+                FocusOverlay {}
+            }
+                    SidebarButton { text: qsTr("Futuro"); destination: "future" 
+                FocusOverlay {}
+            }
+                    SidebarButton { text: qsTr("Índice"); destination: "index" 
+                FocusOverlay {}
+            }
+                    SidebarButton { text: qsTr("Busca"); destination: "search" 
+                FocusOverlay {}
+            }
                 }
 
                 Item { Layout.fillHeight: true }
@@ -252,7 +365,11 @@ ApplicationWindow {
                         font: parent.font
                         leftPadding: 10
                     }
-                }
+                
+                FocusOverlay {}
+            
+                FocusOverlay {}
+            }
                 ToolButton {
                     Layout.fillWidth: true
                     Layout.leftMargin: theme.space2
@@ -267,7 +384,11 @@ ApplicationWindow {
                         font: parent.font
                         leftPadding: 10
                     }
-                }
+                
+                FocusOverlay {}
+            
+                FocusOverlay {}
+            }
                 ToolButton {
                     Layout.fillWidth: true
                     Layout.leftMargin: theme.space2
@@ -282,7 +403,11 @@ ApplicationWindow {
                         font: parent.font
                         leftPadding: 10
                     }
-                }
+                
+                FocusOverlay {}
+            
+                FocusOverlay {}
+            }
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.topMargin: theme.space2
@@ -303,7 +428,11 @@ ApplicationWindow {
                         font: parent.font
                         leftPadding: 10
                     }
-                }
+                
+                FocusOverlay {}
+            
+                FocusOverlay {}
+            }
                 ToolButton {
                     Layout.fillWidth: true
                     Layout.leftMargin: theme.space2
@@ -319,7 +448,11 @@ ApplicationWindow {
                         font: parent.font
                         leftPadding: 10
                     }
-                }
+                
+                FocusOverlay {}
+            
+                FocusOverlay {}
+            }
             }
         }
 
@@ -350,7 +483,7 @@ ApplicationWindow {
                         color: theme.ink
                         text: {
                             if (captureController.view === "daily")
-                                return new Date().toLocaleDateString(Qt.locale("pt_BR"), "dddd, d 'de' MMMM 'de' yyyy")
+                                return captureController.todayLabel
                             if (captureController.view === "monthly")
                                 return captureController.monthLabel
                             if (captureController.view === "future")
@@ -364,6 +497,8 @@ ApplicationWindow {
                         }
                         font.pixelSize: theme.titleSize
                         font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
                     }
                     ToolButton {
                         visible: captureController.view === "monthly"
@@ -372,7 +507,11 @@ ApplicationWindow {
                         palette.buttonText: theme.secondaryInk
                         font.pixelSize: theme.captureSize
                         background: Item {}
-                    }
+                    
+                FocusOverlay {}
+            
+                FocusOverlay {}
+            }
                     ToolButton {
                         visible: captureController.view === "monthly"
                         text: "›"
@@ -380,11 +519,16 @@ ApplicationWindow {
                         palette.buttonText: theme.secondaryInk
                         font.pixelSize: theme.captureSize
                         background: Item {}
-                    }
+                    
+                FocusOverlay {}
+            
+                FocusOverlay {}
+            }
                 }
 
                 TextField {
                     id: searchField
+                    objectName: "searchField"
                     Layout.fillWidth: true
                     visible: captureController.view === "search"
                     Layout.preferredHeight: theme.captureHeight
@@ -466,6 +610,7 @@ ApplicationWindow {
                     Layout.preferredHeight: theme.calendarHeight
                     visible: captureController.view === "monthly"
                     interactive: false
+                    reuseItems: true
                     clip: true
                     cellWidth: width / 7
                     cellHeight: theme.calendarCellHeight
@@ -507,6 +652,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     visible: captureController.view === "index"
+                    reuseItems: true
                     clip: true
                     spacing: 0
                     model: window.indexRows
@@ -556,6 +702,8 @@ ApplicationWindow {
                                       ? "▦ " + String(modelData.name || "")
                                       : modelData.type === "collection"
                                         ? "#" + String(modelData.name || "") : ""
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
                                 onClicked: {
                                     if (modelData.type === "month")
                                         captureController.openMonth(String(modelData.name || ""))
@@ -570,7 +718,11 @@ ApplicationWindow {
                                     font: parent.font
                                     verticalAlignment: Text.AlignVCenter
                                 }
-                            }
+                            
+                FocusOverlay {}
+            
+                FocusOverlay {}
+            }
 
                             ToolButton {
                                 visible: modelData.type === "collection"
@@ -592,9 +744,14 @@ ApplicationWindow {
                                     if (modelData.type === "collection" && String(modelData.name || "").length > 0)
                                         collectionFavorites.toggleFavorite(String(modelData.name))
                                 }
-                            }
+                            
+                FocusOverlay {}
+            
+                FocusOverlay {}
+            }
 
                             Label {
+                                Layout.maximumWidth: 48
                                 text: String(modelData.count || "")
                                 color: theme.secondaryInk
                                 font.family: "monospace"
@@ -609,6 +766,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     visible: captureController.view !== "index"
+                    reuseItems: true
                     clip: true
                     spacing: 0
                     model: captureController.entries
@@ -617,7 +775,7 @@ ApplicationWindow {
                         id: entryRow
                         required property var modelData
                         width: entryList.width
-                        height: modelData.is_ghost === true ? theme.ghostLineHeight : theme.lineHeight
+                        height: modelData.is_ghost === true ? theme.ghostLineHeight : Math.max(theme.lineHeight, rowEditor.implicitHeight + 8)
 
                         HoverHandler { id: rowHover }
 
@@ -651,7 +809,11 @@ ApplicationWindow {
                                 leftPadding: 12
                                 verticalAlignment: Text.AlignVCenter
                             }
-                        }
+                        
+                FocusOverlay {}
+            
+                FocusOverlay {}
+            }
 
                         RowLayout {
                             anchors.fill: parent
@@ -676,7 +838,11 @@ ApplicationWindow {
                                     horizontalAlignment: Text.AlignRight
                                     verticalAlignment: Text.AlignVCenter
                                 }
-                            }
+                            
+                FocusOverlay {}
+            
+                FocusOverlay {}
+            }
 
                             Label {
                                 visible: modelData.priority
@@ -699,12 +865,23 @@ ApplicationWindow {
                                 font.pixelSize: theme.calendarSize
                             }
 
-                            TextField {
+                            TextArea {
                                 id: rowEditor
                                 Layout.fillWidth: true
+                                Layout.minimumHeight: theme.lineHeight - 8
+                                Layout.preferredHeight: Math.min(128, Math.max(theme.lineHeight - 8, contentHeight))
                                 text: modelData.text
                                 color: theme.ink
-                                background: Item {}
+                                wrapMode: TextEdit.Wrap
+                                background: Item {
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        height: rowEditor.activeFocus ? 2 : 1
+                                        color: rowEditor.activeFocus ? theme.pen : theme.rule
+                                    }
+                                }
                                 selectByMouse: true
                                 readOnly: modelData.status === 2
                                 onEditingFinished: {
@@ -716,38 +893,58 @@ ApplicationWindow {
                             }
 
                             Label {
+                                Layout.maximumWidth: 116
                                 visible: modelData.collection.length > 0
                                 text: "#" + modelData.collection
                                 color: theme.secondaryInk
                                 font.family: "monospace"
                                 font.pixelSize: theme.metadataSize
+                                elide: Text.ElideRight
                             }
                             Label {
+                                Layout.maximumWidth: 132
                                 visible: modelData.scheduled_date.length > 0 || modelData.scheduled_month.length > 0
                                 text: ">" + (modelData.scheduled_date || modelData.scheduled_month)
                                 color: theme.secondaryInk
                                 font.family: "monospace"
                                 font.pixelSize: theme.metadataSize
+                                elide: Text.ElideRight
                             }
                             ToolButton {
-                                visible: rowHover.hovered || rowEditor.activeFocus
+                                id: scheduleAction
+                                opacity: rowHover.hovered || rowEditor.activeFocus || activeFocus ? 1.0 : 0.20
+                                Accessible.name: qsTr("Agendar esta linha")
                                 text: ">"
                                 enabled: modelData.status !== 2
                                 onClicked: {
                                     scheduleDialog.entryId = modelData.id
+                                    scheduleDialog.hasExistingSchedule =
+                                        modelData.scheduled_date.length > 0 || modelData.scheduled_month.length > 0
+                                    scheduleDialog.validationMessage = ""
                                     scheduleField.text = modelData.scheduled_date || modelData.scheduled_month || ""
                                     scheduleDialog.open()
                                 }
                                 palette.buttonText: theme.secondaryInk
                                 background: Item {}
-                            }
+                            
+                FocusOverlay {}
+            
+                FocusOverlay {}
+            }
                             ToolButton {
-                                visible: (rowHover.hovered || rowEditor.activeFocus) && modelData.status !== 2
+                                id: discardAction
+                                enabled: modelData.status !== 2
+                                opacity: rowHover.hovered || rowEditor.activeFocus || activeFocus ? 1.0 : 0.20
+                                Accessible.name: qsTr("Descartar esta linha")
                                 text: "×"
                                 onClicked: captureController.discard(modelData.id)
                                 palette.buttonText: theme.secondaryInk
                                 background: Item {}
-                            }
+                            
+                FocusOverlay {}
+            
+                FocusOverlay {}
+            }
                         }
                     }
                 }
@@ -766,6 +963,16 @@ ApplicationWindow {
 
                 Label {
                     Layout.fillWidth: true
+                    visible: captureController.feedback.length > 0
+                    text: captureController.feedback
+                    color: theme.secondaryInk
+                    font.pixelSize: theme.utilitySize
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideRight
+                }
+
+                Label {
+                    Layout.fillWidth: true
                     visible: captureController.error.length > 0
                     text: captureController.error
                     color: theme.error
@@ -773,6 +980,11 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    onActiveChanged: {
+        if (active)
+            captureController.refreshToday()
     }
 
     Component.onCompleted: captureField.forceActiveFocus()
