@@ -5,8 +5,8 @@
 
 namespace {
 struct TextSpan {
-    int start;
-    int length;
+    qsizetype start;
+    qsizetype length;
 };
 
 QList<QRegularExpressionMatch> findMatches(const QString &text,
@@ -96,7 +96,7 @@ ParsedEntry EntryParser::parse(const QString &line)
             parsed.entry.kind = EntryKind::Event;
         else
             parsed.entry.kind = EntryKind::Note;
-        appendSpan(match, 2, spans);
+        appendSpan(match, 0, spans);
     }
 
     // X and ! are prefix metadata. Identical tokens after ordinary text stay literal.
@@ -109,7 +109,7 @@ ParsedEntry EntryParser::parse(const QString &line)
     }
     if (leadingCompleted.size() == 1) {
         parsed.entry.status = EntryStatus::Done;
-        appendSpan(leadingCompleted.first(), 2, spans);
+        appendSpan(leadingCompleted.first(), 0, spans);
     }
 
     // Priority is a standalone token; repeated occurrences are left untouched.
@@ -118,7 +118,7 @@ ParsedEntry EntryParser::parse(const QString &line)
     const auto priorityMatches = findMatches(line, priorityExpression);
     if (priorityMatches.size() == 1) {
         parsed.entry.priority = true;
-        appendSpan(priorityMatches.first(), 2, spans);
+        appendSpan(priorityMatches.first(), 0, spans);
     }
 
     static const QRegularExpression inspirationExpression(
@@ -130,7 +130,7 @@ ParsedEntry EntryParser::parse(const QString &line)
     }
     if (leadingInspiration.size() == 1) {
         parsed.entry.inspiration = true;
-        appendSpan(leadingInspiration.first(), 2, spans);
+        appendSpan(leadingInspiration.first(), 0, spans);
     }
 
     // Invalid destinations remain literal. Only valid destinations are counted.
@@ -153,7 +153,7 @@ ParsedEntry EntryParser::parse(const QString &line)
             parsed.entry.scheduledMonth = validDestination;
         else
             parsed.entry.scheduledDate = validDestination;
-        appendSpan(validDestinations.first(), 2, spans);
+        appendSpan(validDestinations.first(), 0, spans);
     }
 
     // The first valid hashtag is structural; later hashtags remain ordinary text.
@@ -163,7 +163,7 @@ ParsedEntry EntryParser::parse(const QString &line)
     if (!collectionMatches.isEmpty()) {
         const auto &match = collectionMatches.first();
         parsed.entry.collection = match.captured(2).mid(1);
-        appendSpan(match, 2, spans);
+        appendSpan(match, 0, spans);
     }
 
     parsed.entry.text = removeSpans(line, spans).trimmed();
