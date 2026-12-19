@@ -12,6 +12,9 @@
 #include <QFileInfo>
 #include <QMetaObject>
 #include <QStandardPaths>
+#include <QQuickWindow>
+#include <QImage>
+#include <QColor>
 #include <QKeyEvent>
 #include <QDate>
 #include <QUrl>
@@ -284,10 +287,33 @@ int main(int argc, char *argv[])
                     failSmoke(QStringLiteral("não foi possível retornar a Hoje."));
                     return;
                 }
+                auto *renderedWindow = qobject_cast<QQuickWindow *>(rootObject);
+                if (!renderedWindow) {
+                    failSmoke(QStringLiteral("a janela QML não é um QQuickWindow."));
+                    return;
+                }
+
                 themeSettings.setMode(QStringLiteral("dark"));
+                QCoreApplication::processEvents();
+                const QImage darkFrame = renderedWindow->grabWindow();
+                if (darkFrame.isNull()
+                    || darkFrame.pixelColor(5, 5) != QColor(QStringLiteral("#1E1B17"))) {
+                    failSmoke(QStringLiteral("o tema escuro não renderizou o fundo esperado."));
+                    return;
+                }
+
                 themeSettings.setMode(QStringLiteral("light"));
+                QCoreApplication::processEvents();
+                const QImage lightFrame = renderedWindow->grabWindow();
+                if (lightFrame.isNull()
+                    || lightFrame.pixelColor(5, 5) != QColor(QStringLiteral("#FAF6EE"))) {
+                    failSmoke(QStringLiteral("o tema claro não renderizou o fundo esperado."));
+                    return;
+                }
+
                 rootObject->setProperty("width", 760);
-                if (rootObject->property("width").toInt() < 760) {
+                if (rootObject->property("width").toInt() < 760
+                    || renderedWindow->width() < 760) {
                     failSmoke(QStringLiteral("a janela não respeitou a largura mínima."));
                     return;
                 }
