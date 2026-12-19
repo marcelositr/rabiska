@@ -15,6 +15,7 @@
 #include <QStandardPaths>
 #include <QQuickWindow>
 #include <QQuickItem>
+#include <QPointer>
 #include <QImage>
 #include <QColor>
 #include <QKeyEvent>
@@ -189,36 +190,47 @@ int main(int argc, char *argv[])
         smokePoller.setInterval(20);
         smokeElapsed.start();
         int state = 0;
-        QObject *rootObject = nullptr;
-        QObject *captureField = nullptr;
-        QObject *captureRow = nullptr;
-        QObject *searchField = nullptr;
-        QObject *emptyStateLabel = nullptr;
-        QObject *scheduleField = nullptr;
-        QObject *rowEditor = nullptr;
-        QObject *indexList = nullptr;
-        QObject *entryList = nullptr;
-        QObject *scheduleDialog = nullptr;
-        QObject *todayButton = nullptr;
-        QObject *indexButton = nullptr;
+        QPointer<QObject> rootObject;
+        QPointer<QObject> captureField;
+        QPointer<QObject> captureRow;
+        QPointer<QObject> searchField;
+        QPointer<QObject> emptyStateLabel;
+        QPointer<QObject> scheduleField;
+        QPointer<QObject> indexList;
+        QPointer<QObject> entryList;
+        QPointer<QObject> scheduleDialog;
+        QPointer<QObject> todayButton;
+        QPointer<QObject> indexButton;
         QString smokeEntryId;
         QString storedSchedule;
         qint64 searchQueryStartedAt = 0;
 
         auto sendKey = [](QObject *target, int key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
-            if (!target)
+            QPointer<QObject> guardedTarget(target);
+            if (!guardedTarget)
                 return false;
             QKeyEvent press(QEvent::KeyPress, key, modifiers);
-            if (!QCoreApplication::sendEvent(target, &press))
+            if (!QCoreApplication::sendEvent(guardedTarget.data(), &press))
+                return false;
+            if (!guardedTarget)
                 return false;
             QKeyEvent release(QEvent::KeyRelease, key, modifiers);
-            QCoreApplication::sendEvent(target, &release);
+            QCoreApplication::sendEvent(guardedTarget.data(), &release);
             return true;
         };
 
-        auto sendFocusedUndo = [&sendKey](QObject *target) {
+        auto sendFocusedUndo = [&sendKey](QPointer<QObject> target) {
             return target && target->property("activeFocus").toBool()
-                && sendKey(target, Qt::Key_Z, Qt::ControlModifier);
+                && sendKey(target.data(), Qt::Key_Z, Qt::ControlModifier);
+        };
+
+        auto findSmokeEntry = [&controller, &smokeEntryId]() -> QVariantMap {
+            for (const QVariant &entry : controller.entries()) {
+                const QVariantMap record = entry.toMap();
+                if (record.value(QStringLiteral("id")).toString() == smokeEntryId)
+                    return record;
+            }
+            return {};
         };
 
         auto failSmoke = [&app, &smokePoller](const QString &reason) {
@@ -238,6 +250,8 @@ int main(int argc, char *argv[])
                 const bool indexVisible = indexList && indexList->property("visible").toBool();
                 const QVariantList modelRows = rootObject
                     ? rootObject->property("indexRows").toList() : QVariantList{};
+                const QPointer<QObject> rowEditor = rootObject
+                    ? rootObject->property("activeEntryEditor").value<QObject *>() : nullptr;
                 const QString editorState = rowEditor
                     ? QStringLiteral("rowEditor visible=%1 focus=%2 activeFocus=%3")
                           .arg(rowEditor->property("visible").toBool())
@@ -252,7 +266,7 @@ int main(int argc, char *argv[])
                     : QStringLiteral("entryList=null");
                 failSmoke(QStringLiteral(
                     "timeout no smoke, etapa %1: view=%2, indexVisible=%3, modelRows=%4, "
-                    "indexCount=%5, %6, %7, %8.")
+                    "indexCount=%5, %6, %7.")
                     .arg(state)
                     .arg(controller.view())
                     .arg(indexVisible)
@@ -511,16 +525,18 @@ int main(int argc, char *argv[])
                 return;
 
             case 15: {
-                rowEditor = rootObject->property("activeEntryEditor").value<QObject *>();
-                if (!rowEditor)
+                const QPointer<QObject> activeEditor =
+                    rootObject->property("activeEntryEditor").value<QObject *>();
+                if (!activeEditor)
                     return;
-                auto *editorItem = qobject_cast<QQuickItem *>(rowEditor);
+                QPointer<QQuickItem> editorItem(
+                    qobject_cast<QQuickItem *>(activeEditor.data()));
                 if (!editorItem) {
                     failSmoke(QStringLiteral("o editor da linha não é um QQuickItem."));
                     return;
                 }
                 editorItem->forceActiveFocus();
-                if (!editorItem->hasActiveFocus())
+                if (!editorItem || !editorItem->hasActiveFocus())
                     return;
                 state = 12;
                 return;
@@ -601,12 +617,12 @@ int main(int argc, char *argv[])
                     return;
                 }
                 controller.navigate(QStringLiteral("daily"));
-                if (controller.entries().size() != 1
-                    || !controller.complete(smokeEntryId)) {
+                const QVariantMap dailyEntry = findSmokeEntry();
+                if (dailyEntry.isEmpty() || !controller.complete(smokeEntryId)) {
                     failSmoke(QStringLiteral("não foi possível preparar a conclusão para Ctrl+Z na captura."));
                     return;
                 }
-                if (controller.entries().first().toMap().value(QStringLiteral("status")).toInt() != 1) {
+                if (findSmokeEntry().value(QStringLiteral("status")).toInt() != 1) {
                     failSmoke(QStringLiteral("a conclusão não foi aplicada antes do Ctrl+Z na captura."));
                     return;
                 }
@@ -627,15 +643,18 @@ int main(int argc, char *argv[])
                 state = 14;
                 return;
 
-            case 12:
-                if (!rowEditor || !rowEditor->property("activeFocus").toBool())
+            case 12: {
+                const QPointer<QObject> activeEditor =
+                    rootObject->property("activeEntryEditor").value<QObject *>();
+                if (!activeEditor || !activeEditor->property("activeFocus").toBool())
                     return;
-                if (!sendFocusedUndo(rowEditor)) {
+                if (!sendFocusedUndo(activeEditor)) {
                     failSmoke(QStringLiteral("Ctrl+Z não foi enviado ao editor de linha focado."));
                     return;
                 }
                 state = 13;
                 return;
+            }
 
             case 13:
                 if (controller.entries().size() != 1)
@@ -656,10 +675,11 @@ int main(int argc, char *argv[])
                 state = 9;
                 return;
 
-            case 14:
+            case 14: {
                 controller.navigate(QStringLiteral("daily"));
-                if (controller.entries().size() != 1
-                    || controller.entries().first().toMap().value(QStringLiteral("status")).toInt() != 0) {
+                const QVariantMap dailyEntry = findSmokeEntry();
+                if (dailyEntry.isEmpty()
+                    || dailyEntry.value(QStringLiteral("status")).toInt() != 0) {
                     failSmoke(QStringLiteral("Ctrl+Z com foco na captura não reabriu o registro concluído."));
                     return;
                 }
@@ -673,6 +693,7 @@ int main(int argc, char *argv[])
                 smokePoller.stop();
                 app.exit(0);
                 return;
+            }
             }
         });
         smokePoller.start();
