@@ -250,7 +250,7 @@ ApplicationWindow {
                         color: theme.ink
                         text: {
                             if (captureController.view === "daily")
-                                return Qt.formatDate(new Date(), "dddd, d 'de' MMMM 'de' yyyy", Qt.locale("pt_BR"))
+                                return new Date().toLocaleDateString(Qt.locale("pt_BR"), "dddd, d 'de' MMMM 'de' yyyy")
                             if (captureController.view === "monthly")
                                 return captureController.monthLabel
                             if (captureController.view === "future")
