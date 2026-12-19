@@ -58,6 +58,10 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --verbose
 
+      - name: Validate desktop metadata XML
+        run: |
+          python3 -c "import xml.etree.ElementTree as ET; ET.parse('data/io.github.marcelositr.Rabiska.svg'); ET.parse('data/io.github.marcelositr.Rabiska.metainfo.xml')"
+
       - name: Install to temporary prefix
         run: cmake --install build --prefix "$RUNNER_TEMP/rabiska-prefix"
 
