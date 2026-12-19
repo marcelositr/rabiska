@@ -14,6 +14,7 @@
 #include <QMetaObject>
 #include <QStandardPaths>
 #include <QQuickWindow>
+#include <QQuickItem>
 #include <QImage>
 #include <QColor>
 #include <QKeyEvent>
@@ -472,11 +473,13 @@ int main(int argc, char *argv[])
                 rowEditor = rootObject->property("activeEntryEditor").value<QObject *>();
                 if (!rowEditor)
                     return;
-                if (!QMetaObject::invokeMethod(rowEditor, "forceActiveFocus", Qt::DirectConnection)) {
-                    failSmoke(QStringLiteral("não foi possível focar o editor da linha no smoke."));
+                auto *editorItem = qobject_cast<QQuickItem *>(rowEditor);
+                if (!editorItem) {
+                    failSmoke(QStringLiteral("o editor da linha não é um QQuickItem."));
                     return;
                 }
-                if (!rowEditor->property("activeFocus").toBool())
+                editorItem->forceActiveFocus();
+                if (!editorItem->hasActiveFocus())
                     return;
                 state = 12;
                 return;
