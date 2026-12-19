@@ -64,6 +64,15 @@ private slots:
         QCOMPARE(collection.entry.collection, QStringLiteral("radio"));
     }
 
+    void parsesCollectionOnlyLineWithoutLosingMetadata()
+    {
+        const auto parsed = EntryParser::parse(QStringLiteral("#linux"));
+        QCOMPARE(parsed.entry.collection, QStringLiteral("linux"));
+        QCOMPARE(parsed.entry.text, QStringLiteral("#linux"));
+        QVERIFY(!parsed.entry.priority);
+        QCOMPARE(parsed.entry.kind, EntryKind::Common);
+    }
+
     void parsesCombinedAsciiMarkers()
     {
         const auto parsed = EntryParser::parse(QStringLiteral("+ comprar cabo * #radio"));

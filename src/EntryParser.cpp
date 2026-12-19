@@ -88,8 +88,10 @@ ParsedEntry EntryParser::parse(const QString &line)
     }
 
     parsed.entry.text = content.trimmed();
+    // Keep recognized metadata when the only content is a collection token.
+    // Retain the original token as visible text rather than silently losing the tag.
     if (parsed.entry.text.isEmpty())
-        parsed.entry = Entry::create(line);
+        parsed.entry.text = line.trimmed();
 
     return parsed;
 }
