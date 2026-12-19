@@ -15,6 +15,48 @@ ApplicationWindow {
 
     Theme { id: theme }
 
+    palette.window: theme.paper
+    palette.windowText: theme.ink
+    palette.base: theme.surface
+    palette.alternateBase: theme.subtleSurface
+    palette.text: theme.ink
+    palette.button: theme.surface
+    palette.buttonText: theme.ink
+    palette.highlight: theme.pen
+    palette.highlightedText: theme.paper
+    palette.placeholderText: theme.secondaryInk
+
+    component SidebarButton: ToolButton {
+        id: sidebarButton
+        property string destination
+        checkable: true
+        checked: captureController.view === destination
+        Layout.fillWidth: true
+        Layout.preferredHeight: theme.sidebarItemHeight
+        leftPadding: theme.sidebarInset
+        rightPadding: theme.space2
+        onClicked: captureController.navigate(destination)
+        background: Item {
+            Rectangle {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: sidebarButton.checked ? 3 : 0
+                color: theme.pen
+            }
+        }
+        contentItem: RowLayout {
+            spacing: theme.space2
+            Label {
+                text: sidebarButton.text
+                Layout.fillWidth: true
+                color: sidebarButton.checked ? theme.pen : theme.secondaryInk
+                font.pixelSize: theme.bodySize
+                font.weight: sidebarButton.checked ? Font.DemiBold : Font.Normal
+            }
+        }
+    }
+
     property var indexRows: collectionFavorites.indexRows(captureController.indexItems)
 
     Connections {
