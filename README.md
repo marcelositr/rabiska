@@ -55,11 +55,11 @@ A sintaxe é ASCII e os marcadores estruturais precisam respeitar as regras de p
 
 - **Ctrl+L**: focar a captura; na Busca, voltar para Hoje e focar a captura.
 - **Ctrl+F**: abrir a Busca e focar o campo de pesquisa.
-
-A linha de captura aparece em Hoje, Mês, Futuro, Índice e Coleção. A Busca é somente consulta e não exibe campo de captura.
 - **Ctrl+Z**: desfazer a última alteração persistida do registro. Não desfaz texto ainda não salvo nos campos. Em diálogos modais, o campo do diálogo mantém o undo local do Qt.
 - **Enter** no diálogo de agendamento: confirmar.
 - **Esc** no diálogo: cancelar.
+
+A linha de captura aparece em Hoje, Mês, Futuro, Índice e Coleção. A Busca é somente consulta e não exibe campo de captura.
 
 ## Requisitos
 
