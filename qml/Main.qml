@@ -102,11 +102,8 @@ ApplicationWindow {
         const editor = activeEntryEditor
         if (!editor || !editor.visible)
             return false
-        Qt.callLater(function() {
-            if (window.activeEntryEditor === editor && editor.visible)
-                editor.forceActiveFocus()
-        })
-        return true
+        editor.forceActiveFocus()
+        return editor.activeFocus
     }
 
 
@@ -776,6 +773,22 @@ ApplicationWindow {
                     delegate: Item {
                         id: entryRow
                         required property var modelData
+                        Component.onCompleted: {
+                            if (modelData.is_ghost !== true)
+                                window.activeEntryEditor = rowEditor
+                        }
+                        onModelDataChanged: {
+                            if (modelData.is_ghost !== true)
+                                window.activeEntryEditor = rowEditor
+                            else if (window.activeEntryEditor === rowEditor)
+                                window.activeEntryEditor = null
+                        }
+                        onVisibleChanged: {
+                            if (visible && modelData.is_ghost !== true)
+                                window.activeEntryEditor = rowEditor
+                            else if (!visible && window.activeEntryEditor === rowEditor)
+                                window.activeEntryEditor = null
+                        }
                         width: entryList.width
                         height: modelData.is_ghost === true ? theme.ghostLineHeight : Math.max(theme.lineHeight, rowEditor.contentHeight + 8)
 
