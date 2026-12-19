@@ -1,5 +1,5 @@
 name: CI
-# Keep all active review branches covered by full build, undo tests and QML smoke checks.
+# Run build, tests and the QML smoke on every push and pull request.
 
 on:
   push:

@@ -13,6 +13,7 @@
 #include <QMetaObject>
 #include <QStandardPaths>
 #include <QUrl>
+#include <QStringList>
 #include <cstdio>
 #include <memory>
 
@@ -73,6 +74,8 @@ private:
 int main(int argc, char *argv[])
 {
     const bool smokeMode = qEnvironmentVariable("RABISKA_CI_SMOKE") == QStringLiteral("1");
+    if (smokeMode)
+        qInstallMessageHandler(smokeMessageHandler);
     std::unique_ptr<QTemporaryDir> smokeDirectory;
 
     if (smokeMode) {
@@ -98,7 +101,6 @@ int main(int argc, char *argv[])
         qputenv("XDG_DATA_HOME", (root + QStringLiteral("/data")).toUtf8());
         qputenv("XDG_CONFIG_HOME", (root + QStringLiteral("/config")).toUtf8());
         qputenv("XDG_CACHE_HOME", (root + QStringLiteral("/cache")).toUtf8());
-        qInstallMessageHandler(smokeMessageHandler);
     }
 
     QGuiApplication app(argc, argv);
