@@ -40,8 +40,9 @@ void CollectionFavorites::save()
     m_settings.sync();
 }
 
-QVariantList CollectionFavorites::indexRows(const QVariantList &items) const
+QVariantList CollectionFavorites::indexRows(const QVariant &source) const
 {
+    const QVariantList items = source.toList();
     QVariantList collections;
     QVariantList months;
     for (const QVariant &value : items) {
