@@ -514,6 +514,15 @@ int main(int argc, char *argv[])
                     return;
                 }
                 controller.navigate(QStringLiteral("daily"));
+                if (controller.entries().size() != 1
+                    || !controller.complete(smokeEntryId)) {
+                    failSmoke(QStringLiteral("não foi possível preparar a conclusão para Ctrl+Z na captura."));
+                    return;
+                }
+                if (controller.entries().first().toMap().value(QStringLiteral("status")).toInt() != 1) {
+                    failSmoke(QStringLiteral("a conclusão não foi aplicada antes do Ctrl+Z na captura."));
+                    return;
+                }
                 if (!sendKey(rootObject, Qt::Key_L, Qt::ControlModifier)) {
                     failSmoke(QStringLiteral("não foi possível enviar Ctrl+L."));
                     return;
@@ -562,8 +571,9 @@ int main(int argc, char *argv[])
 
             case 14:
                 controller.navigate(QStringLiteral("daily"));
-                if (!controller.entries().isEmpty()) {
-                    failSmoke(QStringLiteral("Ctrl+Z com foco na captura não desfez a criação."));
+                if (controller.entries().size() != 1
+                    || controller.entries().first().toMap().value(QStringLiteral("status")).toInt() != 0) {
+                    failSmoke(QStringLiteral("Ctrl+Z com foco na captura não reabriu o registro concluído."));
                     return;
                 }
                 if (smokeFailureSeen.load()) {
@@ -571,8 +581,8 @@ int main(int argc, char *argv[])
                     return;
                 }
                 std::fprintf(stderr,
-                    "SMOKE PASSOU: Ctrl+Z desfez registro com foco na linha, Busca e captura; "
-                    "temas, janela mínima, visões, Enter/Esc e Ctrl+L/Ctrl+F.\n");
+                    "SMOKE PASSOU: Ctrl+Z desfez edição com foco na linha, agendamento na Busca "
+                    "e conclusão na captura; temas, visões, Enter/Esc e atalhos.\n");
                 smokePoller.stop();
                 app.exit(0);
                 return;
