@@ -6,7 +6,7 @@ Branch: `perf/qml-cache-keyboard-accessibility`
 
 Commit funcional medido: `65e231c879d1b6a9b75c9935904a3c88e5ed3cc465615f095bd5c133f1502347`
 
-CI de validação final do HEAD: [#147, sucesso](https://github.com/marcelositr/rabiska/actions/runs/50545721387)
+CI da medição e validação funcional: [#147, sucesso](https://github.com/marcelositr/rabiska/actions/runs/50545721387)
 
 ## Correções da auditoria
 
