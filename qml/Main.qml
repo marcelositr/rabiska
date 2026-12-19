@@ -72,6 +72,7 @@ ApplicationWindow {
         }
 
     property var indexRows: []
+    property var activeEntryEditor: null
     property int renderedIndexSectionCount: 0
 
     Shortcut {
@@ -855,6 +856,11 @@ ApplicationWindow {
                             TextArea {
                                 id: rowEditor
                                 objectName: "rowEditor"
+                                Component.onCompleted: window.activeEntryEditor = rowEditor
+                                Component.onDestruction: {
+                                    if (window.activeEntryEditor === rowEditor)
+                                        window.activeEntryEditor = null
+                                }
                                 Layout.fillWidth: true
                                 Layout.minimumHeight: theme.lineHeight - 8
                                 Layout.preferredHeight: Math.max(theme.lineHeight - 8, contentHeight + topPadding + bottomPadding)

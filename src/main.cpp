@@ -445,7 +445,7 @@ int main(int argc, char *argv[])
                 return;
 
             case 15:
-                rowEditor = rootObject->findChild<QObject *>(QStringLiteral("rowEditor"));
+                rowEditor = rootObject->property("activeEntryEditor").value<QObject *>();
                 if (!rowEditor)
                     return;
                 rowEditor->setProperty("focus", true);
