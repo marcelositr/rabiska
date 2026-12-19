@@ -60,6 +60,8 @@ ApplicationWindow {
     }
 
     property var indexRows: collectionFavorites.indexRows(captureController.indexItems)
+    property int renderedIndexSectionCount: 0
+
 
     Connections {
         target: captureController
@@ -512,6 +514,14 @@ ApplicationWindow {
                     delegate: Item {
                         required property var modelData
                         objectName: modelData.type === "section" ? "indexSectionDelegate" : "indexEntryDelegate"
+                        Component.onCompleted: {
+                            if (modelData.type === "section")
+                                window.renderedIndexSectionCount += 1
+                        }
+                        Component.onDestruction: {
+                            if (modelData.type === "section")
+                                window.renderedIndexSectionCount -= 1
+                        }
                         width: indexList.width
                         height: modelData.type === "section" ? 28 : theme.indexRowHeight
 

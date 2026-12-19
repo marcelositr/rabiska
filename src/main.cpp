@@ -170,12 +170,8 @@ int main(int argc, char *argv[])
                 const bool indexVisible = indexList && indexList->property("visible").toBool();
                 const QVariantList modelRows = rootObject
                     ? rootObject->property("indexRows").toList() : QVariantList{};
-                QObject *contentItem = indexList
-                    ? indexList->property("contentItem").value<QObject *>() : nullptr;
-                const int renderedSections = contentItem
-                    ? contentItem->findChildren<QObject *>(
-                          QStringLiteral("indexSectionDelegate"), Qt::FindChildrenRecursively).size()
-                    : -1;
+                const int renderedSections = rootObject
+                    ? rootObject->property("renderedIndexSectionCount").toInt() : -1;
                 failSmoke(QStringLiteral(
                     "timeout no smoke, etapa %1: view=%2, indexVisible=%3, modelRows=%4, "
                     "listCount=%5, renderedSections=%6.")
@@ -235,15 +231,12 @@ int main(int argc, char *argv[])
                 return;
 
             case 2: {
-                QObject *contentItem = indexList->property("contentItem").value<QObject *>();
-                const auto sections = contentItem
-                    ? contentItem->findChildren<QObject *>(
-                          QStringLiteral("indexSectionDelegate"), Qt::FindChildrenRecursively)
-                    : QList<QObject *>{};
+                const int renderedSections =
+                    rootObject->property("renderedIndexSectionCount").toInt();
                 if (controller.view() != QStringLiteral("index")
                     || !indexList->property("visible").toBool()
                     || indexList->property("count").toInt() < 4
-                    || sections.size() < 2)
+                    || renderedSections < 2)
                     return;
                 if (!QMetaObject::invokeMethod(todayButton, "clicked", Qt::DirectConnection)) {
                     failSmoke(QStringLiteral("não foi possível retornar à navegação Hoje."));
