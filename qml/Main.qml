@@ -15,100 +15,16 @@ ApplicationWindow {
 
     Theme { id: theme }
 
-    property var indexRows: buildIndexRows()
-
-    function buildIndexRows() {
-        const items = captureController.indexItems
-        const collections = items.filter(item => item.type === "collection")
-        const months = items.filter(item => item.type === "month")
-        const favorites = collectionFavorites.favorites
-        const key = name => String(name).toLocaleLowerCase()
-        const favoriteRows = []
-        const favoriteKeys = []
-
-        for (const favorite of favorites) {
-            const wanted = key(favorite)
-            const match = collections.find(item => key(item.name) === wanted)
-            if (match && !favoriteKeys.includes(wanted)) {
-                favoriteRows.push(match)
-                favoriteKeys.push(wanted)
-            }
-        }
-
-        const ordinaryCollections = collections
-            .filter(item => !favoriteKeys.includes(key(item.name)))
-            .sort((a, b) => {
-                const left = key(a.name)
-                const right = key(b.name)
-                return left < right ? -1 : left > right ? 1 : 0
-            })
-        const chronologicalMonths = months.slice().sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
-        const rows = []
-
-        function addSection(title, entries) {
-            if (entries.length === 0)
-                return
-            rows.push({ type: "section", title: title })
-            for (const entry of entries)
-                rows.push(entry)
-        }
-
-        addSection(qsTr("Favoritos"), favoriteRows)
-        addSection(qsTr("Coleções"), ordinaryCollections)
-        addSection(qsTr("Meses"), chronologicalMonths)
-        return rows
-    }
+    property var indexRows: collectionFavorites.indexRows(captureController.indexItems)
 
     Connections {
         target: captureController
-        function onEntriesChanged() { window.indexRows = window.buildIndexRows() }
+        function onEntriesChanged() { window.indexRows = collectionFavorites.indexRows(captureController.indexItems) }
     }
 
     Connections {
         target: collectionFavorites
-        function onFavoritesChanged() { window.indexRows = window.buildIndexRows() }
-    }
-
-    palette.window: theme.paper
-    palette.windowText: theme.ink
-    palette.base: theme.surface
-    palette.alternateBase: theme.subtleSurface
-    palette.text: theme.ink
-    palette.button: theme.surface
-    palette.buttonText: theme.ink
-    palette.highlight: theme.pen
-    palette.highlightedText: theme.paper
-    palette.placeholderText: theme.secondaryInk
-
-    component SidebarButton: ToolButton {
-        id: sidebarButton
-        property string destination
-        checkable: true
-        checked: captureController.view === destination
-        Layout.fillWidth: true
-        Layout.preferredHeight: theme.sidebarItemHeight
-        leftPadding: theme.sidebarInset
-        rightPadding: theme.space2
-        onClicked: captureController.navigate(destination)
-        background: Item {
-            Rectangle {
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                width: sidebarButton.checked ? 3 : 0
-                color: theme.pen
-            }
-        }
-        contentItem: RowLayout {
-            spacing: theme.space2
-            Label {
-                text: sidebarButton.text
-                Layout.fillWidth: true
-                color: sidebarButton.checked ? theme.pen : theme.secondaryInk
-                font.pixelSize: theme.bodySize
-                font.weight: sidebarButton.checked ? Font.DemiBold : Font.Normal
-            }
-        }
+        function onFavoritesChanged() { window.indexRows = collectionFavorites.indexRows(captureController.indexItems) }
     }
 
     FileDialog {
