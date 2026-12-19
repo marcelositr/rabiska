@@ -80,7 +80,14 @@ ApplicationWindow {
         sequence: "Ctrl+L"
         context: Qt.WindowShortcut
         enabled: !scheduleDialog.visible && !exportDialog.visible && !importDialog.visible
-        onActivated: captureField.forceActiveFocus()
+        onActivated: {
+            if (captureController.view === "search") {
+                captureController.navigate("daily")
+                Qt.callLater(function() { captureField.forceActiveFocus() })
+            } else {
+                captureField.forceActiveFocus()
+            }
+        }
     }
 
     Shortcut {
@@ -102,7 +109,11 @@ ApplicationWindow {
 
     Connections {
         target: captureController
-        function onViewChanged() { window.refreshIndexRows() }
+        function onViewChanged() {
+            window.refreshIndexRows()
+            if (captureController.view === "search")
+                Qt.callLater(function() { searchField.forceActiveFocus() })
+        }
         function onIndexItemsChanged() { window.refreshIndexRows() }
     }
 
@@ -540,7 +551,10 @@ ApplicationWindow {
                 }
 
                 RowLayout {
+                    id: captureRow
+                    objectName: "captureRow"
                     Layout.fillWidth: true
+                    visible: captureController.view !== "search"
                     spacing: 0
                     Label {
                         text: "›"
@@ -716,37 +730,47 @@ ApplicationWindow {
             FocusOverlay {}
         }
 
-                            ToolButton {
-                                visible: modelData.type === "collection"
-                                enabled: modelData.type === "collection" && String(modelData.name || "").length > 0
-                                Layout.preferredWidth: 28
-                                Layout.preferredHeight: theme.indexRowHeight
-                                text: collectionFavorites.isFavorite(String(modelData.name || "")) ? "★" : "☆"
-                                palette.buttonText: text === "★" ? theme.pen : theme.secondaryInk
-                                font.pixelSize: theme.bodySize
-                                background: Item {}
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: parent.palette.buttonText
-                                    font: parent.font
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                                onClicked: {
-                                    if (modelData.type === "collection" && String(modelData.name || "").length > 0)
-                                        collectionFavorites.toggleFavorite(String(modelData.name))
-                                }
-
-
-            FocusOverlay {}
-        }
-
                             Label {
+                                objectName: "indexCountLabel"
+                                Layout.preferredWidth: 48
+                                Layout.minimumWidth: 48
                                 Layout.maximumWidth: 48
                                 text: String(modelData.count || "")
                                 color: theme.secondaryInk
                                 font.family: "monospace"
                                 font.pixelSize: theme.metadataSize
+                                horizontalAlignment: Text.AlignRight
+                            }
+
+                            Item {
+                                objectName: "indexFavoriteSlot"
+                                Layout.preferredWidth: 28
+                                Layout.minimumWidth: 28
+                                Layout.maximumWidth: 28
+                                Layout.preferredHeight: theme.indexRowHeight
+
+                                ToolButton {
+                                    objectName: "indexFavoriteButton"
+                                    anchors.fill: parent
+                                    visible: modelData.type === "collection"
+                                    enabled: modelData.type === "collection" && String(modelData.name || "").length > 0
+                                    text: collectionFavorites.isFavorite(String(modelData.name || "")) ? "★" : "☆"
+                                    palette.buttonText: text === "★" ? theme.pen : theme.secondaryInk
+                                    font.pixelSize: theme.bodySize
+                                    background: Item {}
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: parent.palette.buttonText
+                                        font: parent.font
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: {
+                                        if (modelData.type === "collection" && String(modelData.name || "").length > 0)
+                                            collectionFavorites.toggleFavorite(String(modelData.name))
+                                    }
+                                    FocusOverlay {}
+                                }
                             }
                         }
                     }
@@ -974,7 +998,12 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     visible: captureController.view !== "monthly" &&
                              (captureController.view === "index" ? window.indexRows.length === 0 : captureController.entries.length === 0)
-                    text: qsTr("Nada aqui ainda. Rabiska a primeira linha.")
+                    objectName: "emptyStateLabel"
+                    text: captureController.view === "search"
+                          ? (captureController.searchTerm.trim().length > 0
+                             ? qsTr("Nada encontrado.")
+                             : qsTr("Digite algo para buscar."))
+                          : qsTr("Nada aqui ainda. Rabiska a primeira linha.")
                     color: theme.secondaryInk
                     font.pixelSize: theme.bodySize
                     horizontalAlignment: Text.AlignHCenter
