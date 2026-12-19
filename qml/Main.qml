@@ -704,6 +704,7 @@ ApplicationWindow {
                             spacing: theme.space1
 
                             ToolButton {
+                                objectName: "indexNameButton"
                                 Layout.fillWidth: true
                                 text: modelData.type === "month"
                                       ? "▦ " + String(modelData.name || "")
@@ -731,7 +732,7 @@ ApplicationWindow {
         }
 
                             Label {
-                                objectName: "indexCountLabel"
+                                objectName: modelData.type === "section" ? "" : "indexCountLabel"
                                 Layout.preferredWidth: 48
                                 Layout.minimumWidth: 48
                                 Layout.maximumWidth: 48
@@ -743,7 +744,7 @@ ApplicationWindow {
                             }
 
                             Item {
-                                objectName: "indexFavoriteSlot"
+                                objectName: modelData.type === "section" ? "" : "indexFavoriteSlot"
                                 Layout.preferredWidth: 28
                                 Layout.minimumWidth: 28
                                 Layout.maximumWidth: 28
