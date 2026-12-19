@@ -1,14 +1,31 @@
 #include "CaptureController.h"
 #include "EntryParser.h"
 
-#include <QStandardPaths>
+#include <QDateTime>
 #include <QDir>
+#include <QFileInfo>
+#include <QLocale>
+#include <QStandardPaths>
 #include <QUrl>
 #include <QHash>
 #include <utility>
 
+namespace {
+QString localizedDate(const QDate &date)
+{
+    const QLocale locale(QLocale::Portuguese, QLocale::Brazil);
+    return locale.toString(date, QStringLiteral("dddd, d 'de' MMMM 'de' yyyy"));
+}
+
+QString localizedMonth(const QDate &date)
+{
+    const QLocale locale(QLocale::Portuguese, QLocale::Brazil);
+    return locale.toString(date, QStringLiteral("MMMM yyyy"));
+}
+}
+
 CaptureController::CaptureController(QObject *parent, const QString &databasePath,
-                                         EntryRepository::TodayProvider todayProvider)
+                                     EntryRepository::TodayProvider todayProvider)
     : QObject(parent)
     , m_repository(databasePath.isEmpty() ? [] {
         const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -16,13 +33,57 @@ CaptureController::CaptureController(QObject *parent, const QString &databasePat
         return directory + QStringLiteral("/rabiska.sqlite");
     }() : databasePath, std::move(todayProvider))
 {
-    const QDate current = m_repository.today();
-    m_month = QDate(current.year(), current.month(), 1);
-    if (!m_repository.isOpen())
+    m_lastKnownToday = m_repository.today();
+    m_month = QDate(m_lastKnownToday.year(), m_lastKnownToday.month(), 1);
+    m_todayLabel = localizedDate(m_lastKnownToday);
+
+    m_searchDebounceTimer.setSingleShot(true);
+    m_searchDebounceTimer.setInterval(160);
+    connect(&m_searchDebounceTimer, &QTimer::timeout, this, [this] {
+        if (m_view == QStringLiteral("search"))
+            refreshEntriesCache();
+    });
+
+    m_feedbackTimer.setSingleShot(true);
+    m_feedbackTimer.setInterval(6000);
+    connect(&m_feedbackTimer, &QTimer::timeout, this, [this] {
+        setFeedback(QString());
+    });
+
+    m_midnightTimer.setSingleShot(true);
+    connect(&m_midnightTimer, &QTimer::timeout, this, [this] {
+        refreshToday();
+        scheduleMidnightRefresh();
+    });
+
+    if (!m_repository.isOpen()) {
         m_error = m_repository.errorString();
+    } else {
+        refreshEntriesCache();
+    }
+    scheduleMidnightRefresh();
 }
 
 QVariantList CaptureController::entries() const
+{
+    return m_entriesCache;
+}
+
+QVariantList CaptureController::indexItems() const
+{
+    return m_indexItemsCache;
+}
+
+QString CaptureController::error() const { return m_error; }
+QString CaptureController::feedback() const { return m_feedback; }
+QString CaptureController::view() const { return m_view; }
+QString CaptureController::monthLabel() const { return localizedMonth(m_month); }
+QString CaptureController::todayLabel() const { return m_todayLabel; }
+QVariantList CaptureController::monthCalendar() const { return m_monthCalendarCache; }
+QString CaptureController::searchTerm() const { return m_searchTerm; }
+bool CaptureController::showingDiscarded() const { return m_showDiscarded; }
+
+QVariantList CaptureController::buildEntries() const
 {
     if (m_view == QStringLiteral("monthly")) {
         QVariantList result = m_repository.entriesForMonth(m_month, m_showDiscarded);
@@ -40,16 +101,7 @@ QVariantList CaptureController::entries() const
     return m_repository.entriesForToday(m_showDiscarded);
 }
 
-QVariantList CaptureController::indexItems() const
-{
-    return m_repository.indexItems();
-}
-
-QString CaptureController::error() const { return m_error; }
-QString CaptureController::view() const { return m_view; }
-QString CaptureController::monthLabel() const { return m_month.toString(QStringLiteral("MMMM yyyy")); }
-
-QVariantList CaptureController::monthCalendar() const
+QVariantList CaptureController::buildMonthCalendar() const
 {
     QHash<QString, int> counts;
     const QVariantList monthEntries = m_repository.entriesForMonth(m_month);
@@ -63,6 +115,7 @@ QVariantList CaptureController::monthCalendar() const
     const QDate first(m_month.year(), m_month.month(), 1);
     const int offset = first.dayOfWeek() - 1;
     const int daysInMonth = m_month.daysInMonth();
+    const QDate today = m_repository.today();
     for (int cell = 0; cell < 42; ++cell) {
         const int day = cell - offset + 1;
         if (day < 1 || day > daysInMonth) {
@@ -76,13 +129,58 @@ QVariantList CaptureController::monthCalendar() const
             {QStringLiteral("day"), QString::number(day)},
             {QStringLiteral("date"), isoDate},
             {QStringLiteral("count"), counts.value(isoDate)},
-            {QStringLiteral("today"), date == m_repository.today()}
+            {QStringLiteral("today"), date == today}
         });
     }
     return cells;
 }
-QString CaptureController::searchTerm() const { return m_searchTerm; }
-bool CaptureController::showingDiscarded() const { return m_showDiscarded; }
+
+void CaptureController::refreshEntriesCache()
+{
+    const QVariantList updated = buildEntries();
+    if (!m_entriesCacheValid || updated != m_entriesCache) {
+        m_entriesCache = updated;
+        m_entriesCacheValid = true;
+        emit entriesChanged();
+    }
+}
+
+void CaptureController::refreshIndexItemsCache()
+{
+    if (m_view != QStringLiteral("index")) {
+        m_indexItemsCacheDirty = true;
+        return;
+    }
+    const QVariantList updated = m_repository.indexItems();
+    if (m_indexItemsCacheDirty || updated != m_indexItemsCache) {
+        m_indexItemsCache = updated;
+        m_indexItemsCacheDirty = false;
+        emit indexItemsChanged();
+    }
+}
+
+void CaptureController::refreshMonthCalendarCache()
+{
+    if (m_view != QStringLiteral("monthly")) {
+        m_monthCalendarCacheDirty = true;
+        return;
+    }
+    const QVariantList updated = buildMonthCalendar();
+    if (m_monthCalendarCacheDirty || updated != m_monthCalendarCache) {
+        m_monthCalendarCache = updated;
+        m_monthCalendarCacheDirty = false;
+        emit monthCalendarChanged();
+    }
+}
+
+void CaptureController::refreshDataCaches()
+{
+    refreshEntriesCache();
+    m_indexItemsCacheDirty = true;
+    m_monthCalendarCacheDirty = true;
+    refreshIndexItemsCache();
+    refreshMonthCalendarCache();
+}
 
 void CaptureController::navigate(const QString &destination)
 {
@@ -92,23 +190,55 @@ void CaptureController::navigate(const QString &destination)
     };
     if (!validViews.contains(destination))
         return;
+
+    const bool viewChangedValue = m_view != destination;
+    const bool discardedChanged = m_showDiscarded;
+    if (!viewChangedValue && !discardedChanged)
+        return;
+
+    m_searchDebounceTimer.stop();
     m_view = destination;
     m_showDiscarded = false;
-    emit entriesChanged();
+    setError(QString());
+    setFeedback(QString());
+    if (viewChangedValue)
+        emit viewChanged();
+    if (discardedChanged)
+        emit showingDiscardedChanged();
+
+    refreshEntriesCache();
+    refreshIndexItemsCache();
+    refreshMonthCalendarCache();
 }
 
 void CaptureController::previousMonth()
 {
-    m_month = m_month.addMonths(-1);
-    m_view = QStringLiteral("monthly");
-    emit entriesChanged();
+    const QDate previous = m_month.addMonths(-1);
+    if (previous == m_month)
+        return;
+    m_month = previous;
+    if (m_view != QStringLiteral("monthly")) {
+        m_view = QStringLiteral("monthly");
+        emit viewChanged();
+    }
+    emit monthLabelChanged();
+    refreshEntriesCache();
+    refreshMonthCalendarCache();
 }
 
 void CaptureController::nextMonth()
 {
-    m_month = m_month.addMonths(1);
-    m_view = QStringLiteral("monthly");
-    emit entriesChanged();
+    const QDate next = m_month.addMonths(1);
+    if (next == m_month)
+        return;
+    m_month = next;
+    if (m_view != QStringLiteral("monthly")) {
+        m_view = QStringLiteral("monthly");
+        emit viewChanged();
+    }
+    emit monthLabelChanged();
+    refreshEntriesCache();
+    refreshMonthCalendarCache();
 }
 
 void CaptureController::openMonth(const QString &month)
@@ -116,49 +246,108 @@ void CaptureController::openMonth(const QString &month)
     const QDate parsed = QDate::fromString(month + QStringLiteral("-01"), Qt::ISODate);
     if (!parsed.isValid())
         return;
-    m_month = parsed;
+
+    const QDate selected(parsed.year(), parsed.month(), 1);
+    const bool dateChanged = m_month != selected;
+    const bool viewChangedValue = m_view != QStringLiteral("monthly");
+    const bool discardedChanged = m_showDiscarded;
+    if (!dateChanged && !viewChangedValue && !discardedChanged)
+        return;
+
+    m_month = selected;
     m_view = QStringLiteral("monthly");
     m_showDiscarded = false;
-    emit entriesChanged();
+    m_searchDebounceTimer.stop();
+    setError(QString());
+    setFeedback(QString());
+    if (dateChanged)
+        emit monthLabelChanged();
+    if (viewChangedValue)
+        emit viewChanged();
+    if (discardedChanged)
+        emit showingDiscardedChanged();
+    refreshEntriesCache();
+    refreshMonthCalendarCache();
 }
 
 void CaptureController::openEntry(const QString &id)
 {
-    for (const Entry &entry : m_repository.allEntries()) {
-        if (entry.id != id)
-            continue;
-        const QDate activeDate = QDate::fromString(entry.activeDate().left(10), Qt::ISODate);
-        if (!activeDate.isValid())
-            return;
-        m_month = QDate(activeDate.year(), activeDate.month(), 1);
-        m_view = QStringLiteral("monthly");
-        m_showDiscarded = false;
-        emit entriesChanged();
+    Entry entry;
+    if (!m_repository.entryById(id, &entry))
         return;
-    }
+
+    const QDate activeDate = QDate::fromString(entry.activeDate().left(10), Qt::ISODate);
+    if (!activeDate.isValid())
+        return;
+
+    const QDate selected(activeDate.year(), activeDate.month(), 1);
+    const bool dateChanged = m_month != selected;
+    const bool viewChangedValue = m_view != QStringLiteral("monthly");
+    const bool discardedChanged = m_showDiscarded;
+    m_month = selected;
+    m_view = QStringLiteral("monthly");
+    m_showDiscarded = false;
+    m_searchDebounceTimer.stop();
+    setError(QString());
+    if (dateChanged)
+        emit monthLabelChanged();
+    if (viewChangedValue)
+        emit viewChanged();
+    if (discardedChanged)
+        emit showingDiscardedChanged();
+    refreshEntriesCache();
+    refreshMonthCalendarCache();
 }
 
 void CaptureController::openCollection(const QString &collection)
 {
     if (collection.trimmed().isEmpty())
         return;
+    const bool viewChangedValue = m_view != QStringLiteral("collection");
+    const bool discardedChanged = m_showDiscarded;
     m_collection = collection;
     m_view = QStringLiteral("collection");
     m_showDiscarded = false;
-    emit entriesChanged();
+    m_searchDebounceTimer.stop();
+    setError(QString());
+    setFeedback(QString());
+    if (viewChangedValue)
+        emit viewChanged();
+    if (discardedChanged)
+        emit showingDiscardedChanged();
+    refreshEntriesCache();
 }
 
 void CaptureController::setSearchTerm(const QString &term)
 {
+    if (m_searchTerm == term)
+        return;
     m_searchTerm = term;
-    m_view = QStringLiteral("search");
-    emit entriesChanged();
+    emit searchTermChanged();
+
+    if (m_view != QStringLiteral("search")) {
+        const bool discardedChanged = m_showDiscarded;
+        m_view = QStringLiteral("search");
+        m_showDiscarded = false;
+        setError(QString());
+        setFeedback(QString());
+        emit viewChanged();
+        if (discardedChanged)
+            emit showingDiscardedChanged();
+        m_indexItemsCacheDirty = true;
+        m_monthCalendarCacheDirty = true;
+    }
+
+    m_searchDebounceTimer.start();
 }
 
 void CaptureController::toggleDiscarded()
 {
+    if (m_view != QStringLiteral("daily"))
+        return;
     m_showDiscarded = !m_showDiscarded;
-    emit entriesChanged();
+    emit showingDiscardedChanged();
+    refreshEntriesCache();
 }
 
 void CaptureController::setError(const QString &message)
@@ -167,6 +356,14 @@ void CaptureController::setError(const QString &message)
         return;
     m_error = message;
     emit errorChanged();
+}
+
+void CaptureController::setFeedback(const QString &message)
+{
+    if (m_feedback == message)
+        return;
+    m_feedback = message;
+    emit feedbackChanged();
 }
 
 QString CaptureController::localPath(const QString &url) const
@@ -179,81 +376,193 @@ bool CaptureController::capture(const QString &line)
 {
     if (line.trimmed().isEmpty())
         return true;
-    const ParsedEntry parsed = EntryParser::parse(line);
+
+    ParsedEntry parsed = EntryParser::parse(line);
+    parsed.entry.createdLocalDate = m_repository.today();
+    const QString destination = !parsed.entry.scheduledDate.isEmpty()
+        ? parsed.entry.scheduledDate
+        : parsed.entry.scheduledMonth;
     const bool ok = m_repository.add(parsed.entry);
     if (!ok) {
-        setError(m_repository.errorString().isEmpty() ? QStringLiteral("A operação falhou.") : m_repository.errorString());
+        setError(m_repository.errorString().isEmpty()
+            ? QStringLiteral("A operação falhou.") : m_repository.errorString());
         return false;
     }
+
     setError(QString());
-    emit entriesChanged();
+    if (m_view != QStringLiteral("daily")) {
+        QString location = QStringLiteral("Hoje");
+        if (!destination.isEmpty())
+            location = destination;
+        setFeedback(QStringLiteral("Salvo em %1.").arg(location));
+    } else {
+        setFeedback(QString());
+    }
+    refreshDataCaches();
     return true;
 }
 
 bool CaptureController::edit(const QString &id, const QString &text)
 {
-    for (const Entry &entry : m_repository.allEntries()) {
-        if (entry.id == id) {
-            Entry changed = entry;
-            changed.text = text;
-            const bool ok = m_repository.update(changed);
-            if (ok) { setError(QString()); emit entriesChanged(); }
-            else setError(m_repository.errorString().isEmpty() ? QStringLiteral("Não foi possível editar o registro.") : m_repository.errorString());
-            return ok;
-        }
+    Entry before;
+    if (!m_repository.entryById(id, &before))
+        return false;
+    Entry changed = before;
+    changed.text = text;
+    const bool ok = m_repository.update(changed);
+    if (ok) {
+        setError(QString());
+        refreshDataCaches();
+    } else {
+        setError(m_repository.errorString().isEmpty()
+            ? QStringLiteral("Não foi possível editar o registro.") : m_repository.errorString());
     }
-    return false;
+    return ok;
 }
 
 bool CaptureController::complete(const QString &id)
 {
     const bool ok = m_repository.toggleCompletion(id);
-    if (ok) { setError(QString()); emit entriesChanged(); }
-    else setError(m_repository.errorString().isEmpty()
-        ? QStringLiteral("Não foi possível concluir o registro.")
-        : m_repository.errorString());
+    if (ok) {
+        setError(QString());
+        refreshDataCaches();
+    } else {
+        setError(m_repository.errorString().isEmpty()
+            ? QStringLiteral("Não foi possível concluir o registro.")
+            : m_repository.errorString());
+    }
     return ok;
 }
 
 bool CaptureController::discard(const QString &id)
 {
     const bool ok = m_repository.setStatus(id, EntryStatus::Discarded);
-    if (ok) { setError(QString()); emit entriesChanged(); }
-    else setError(m_repository.errorString().isEmpty() ? QStringLiteral("Não foi possível descartar o registro.") : m_repository.errorString());
+    if (ok) {
+        setError(QString());
+        refreshDataCaches();
+    } else {
+        setError(m_repository.errorString().isEmpty()
+            ? QStringLiteral("Não foi possível descartar o registro.") : m_repository.errorString());
+    }
     return ok;
 }
 
 bool CaptureController::schedule(const QString &id, const QString &destination)
 {
-    const bool month = destination.size() == 7;
-    const bool ok = m_repository.schedule(id, month ? QString() : destination, month ? destination : QString());
-    if (ok) { setError(QString()); emit entriesChanged(); }
-    else setError(m_repository.errorString().isEmpty() ? QStringLiteral("A operação falhou.") : m_repository.errorString());
+    const QString value = destination.trimmed();
+    const bool validMonth = value.size() == 7
+        && QDate::fromString(value + QStringLiteral("-01"), Qt::ISODate).toString(
+               Qt::ISODate).startsWith(value);
+    const QDate parsedDate = QDate::fromString(value, Qt::ISODate);
+    const bool validDate = value.size() == 10 && parsedDate.isValid()
+        && parsedDate.toString(Qt::ISODate) == value;
+    if (!validMonth && !validDate) {
+        setError(QStringLiteral("Destino inválido. Use AAAA-MM ou AAAA-MM-DD."));
+        return false;
+    }
+
+    const bool month = validMonth;
+    const bool ok = m_repository.schedule(id, month ? QString() : value,
+                                          month ? value : QString());
+    if (ok) {
+        setError(QString());
+        setFeedback(QStringLiteral("Agendamento atualizado."));
+        refreshDataCaches();
+    } else {
+        setError(m_repository.errorString().isEmpty()
+            ? QStringLiteral("Não foi possível atualizar o agendamento.")
+            : m_repository.errorString());
+    }
+    return ok;
+}
+
+bool CaptureController::removeSchedule(const QString &id)
+{
+    const bool ok = m_repository.schedule(id, QString(), QString());
+    if (ok) {
+        setError(QString());
+        setFeedback(QStringLiteral("Agendamento removido."));
+        refreshDataCaches();
+    } else {
+        setError(m_repository.errorString().isEmpty()
+            ? QStringLiteral("Não foi possível remover o agendamento.")
+            : m_repository.errorString());
+    }
     return ok;
 }
 
 bool CaptureController::undo()
 {
     const bool ok = m_repository.undo();
-    if (ok) { setError(QString()); emit entriesChanged(); }
-    else setError(m_repository.errorString().isEmpty() ? QStringLiteral("A operação falhou.") : m_repository.errorString());
+    if (ok) {
+        setError(QString());
+        setFeedback(QStringLiteral("Última alteração desfeita."));
+        refreshDataCaches();
+    } else {
+        setError(m_repository.errorString().isEmpty()
+            ? QStringLiteral("A operação falhou.") : m_repository.errorString());
+    }
     return ok;
 }
 
 bool CaptureController::exportMarkdown(const QString &url)
 {
-    const bool ok = m_repository.exportMarkdown(localPath(url));
-    if (ok) setError(QString());
-    else setError(m_repository.errorString().isEmpty() ? QStringLiteral("Não foi possível exportar os registros.") : m_repository.errorString());
+    const QString path = localPath(url);
+    const bool ok = m_repository.exportMarkdown(path);
+    if (ok) {
+        setError(QString());
+        setFeedback(QStringLiteral("Exportação concluída: %1").arg(path));
+    } else {
+        setError(m_repository.errorString().isEmpty()
+            ? QStringLiteral("Não foi possível exportar os registros.") : m_repository.errorString());
+    }
     return ok;
 }
 
 bool CaptureController::importMarkdown(const QString &url)
 {
-    const bool ok = m_repository.importMarkdown(localPath(url));
-    if (ok) { setError(QString()); emit entriesChanged(); }
-    else setError(m_repository.errorString().isEmpty() ? QStringLiteral("A operação falhou.") : m_repository.errorString());
+    const QString path = localPath(url);
+    const bool ok = m_repository.importMarkdown(path);
+    if (ok) {
+        setError(QString());
+        setFeedback(QStringLiteral("Importação concluída: %1").arg(path));
+        refreshDataCaches();
+    } else {
+        setError(m_repository.errorString().isEmpty()
+            ? QStringLiteral("Não foi possível importar os registros.") : m_repository.errorString());
+    }
     return ok;
 }
 
-void CaptureController::refresh() { emit entriesChanged(); }
+void CaptureController::refresh()
+{
+    refreshEntriesCache();
+    if (m_view == QStringLiteral("index"))
+        refreshIndexItemsCache();
+    if (m_view == QStringLiteral("monthly"))
+        refreshMonthCalendarCache();
+}
+
+void CaptureController::refreshToday()
+{
+    const QDate current = m_repository.today();
+    if (current == m_lastKnownToday)
+        return;
+
+    m_lastKnownToday = current;
+    m_todayLabel = localizedDate(current);
+    emit todayLabelChanged();
+
+    if (m_view == QStringLiteral("daily") || m_view == QStringLiteral("future"))
+        refreshEntriesCache();
+    if (m_view == QStringLiteral("monthly"))
+        refreshMonthCalendarCache();
+}
+
+void CaptureController::scheduleMidnightRefresh()
+{
+    const QDateTime now = QDateTime::currentDateTime();
+    const QDateTime midnightTomorrow(now.date().addDays(1), QTime(0, 0), Qt::LocalTime);
+    const qint64 milliseconds = qMax<qint64>(250, now.msecsTo(midnightTomorrow) + 100);
+    m_midnightTimer.start(static_cast<int>(qMin<qint64>(milliseconds, 24 * 60 * 60 * 1000)));
+}
