@@ -268,7 +268,7 @@ int main(int argc, char *argv[])
                 return;
             }
 
-            case 3:
+            case 3: {
                 if (controller.view() != QStringLiteral("monthly")
                     || controller.monthCalendar().size() != 42)
                     return;
@@ -326,6 +326,7 @@ int main(int argc, char *argv[])
                 scheduleField->setProperty("text", QStringLiteral("2027-99"));
                 state = 4;
                 return;
+            }
 
             case 4:
                 if (!scheduleDialog->property("visible").toBool()
