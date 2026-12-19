@@ -51,6 +51,8 @@ Este documento registra decisões de produto e implementação que continuam vá
 - Hoje, Mês, Futuro, Índice, Busca e Coleção são consultas sobre o conjunto único de Entries.
 - O Índice deriva meses e coleções dos registros ativos; não existe tabela nem manutenção manual de índices.
 - Favoritos de coleção são guardados em `QSettings`, em ordem de marcação. O Índice os apresenta antes das demais coleções e dos meses.
+- Linhas do Índice usam coluna de quantidade fixa e alinhada à direita, seguida de coluna fixa de favorito no extremo direito; meses mantêm a coluna vazia para conservar o alinhamento. Nome navega, estrela apenas alterna favorito.
+- A Busca é consulta sem campo de captura. Ao entrar nela, o foco vai para o campo de pesquisa; Ctrl+L retorna a Hoje e foca a captura. A captura continua presente nas demais visões de escrita.
 - A busca atualiza o termo imediatamente e executa a consulta após debounce de 160 ms. Linhas do Índice são compostas quando a visão está ativa ou quando os favoritos mudam nela.
 
 ## Rapid logging
@@ -81,7 +83,7 @@ Este documento registra decisões de produto e implementação que continuam vá
 - A aplicação agenda atualização na próxima meia-noite local. Ao recuperar foco, recarrega a visão ativa para observar alterações feitas por outra instância. Não há sincronização em tempo real enquanto duas janelas permanecem abertas e ativas.
 - A localidade de nomes de mês e dia é explicitamente pt-BR.
 - Ctrl+Z desfaz a última alteração persistida do registro mesmo com foco na captura, Busca ou editor de linha; não desfaz edição local de texto nesses campos. Com diálogo modal aberto, o filtro global cede o atalho ao undo local do Qt.
-- Ctrl+L foca a captura; Ctrl+F abre/foca Busca; Enter confirma e Esc cancela o diálogo de agendamento.
+- Ctrl+L foca a captura; na Busca, retorna a Hoje e foca a captura. Ctrl+F abre/foca Busca; Enter confirma e Esc cancela o diálogo de agendamento.
 - O diálogo só aceita destino válido; remover agendamento exige ação explícita. Mensagens de sucesso são temporárias; erros podem ser dispensados e são limpos ao trocar de visão.
 - Texto de linha usa editor multilinha com quebra e rolagem; metadados e títulos têm largura limitada/elipse. Controles navegáveis exibem foco azul-caneta; cores de erro são independentes do azul e mantêm contraste acima de 4,5:1.
 - O smoke de QML só é ativado por `RABISKA_CI_SMOKE=1`. Antes da inicialização do Qt, isola HOME e diretórios XDG em pasta temporária; banco e QSettings de tema/favoritos ficam no ambiente temporário.
