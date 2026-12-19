@@ -227,15 +227,17 @@ int main(int argc, char *argv[])
             app.exit(2);
         };
 
-        auto inspectIndexColumns = [&indexList]() -> QString {
-            if (!indexList)
-                return {};
+        auto inspectIndexColumns = [&rootObject]() -> QString {
+            if (!rootObject)
+                return QStringLiteral("WAIT: janela QML ainda não está disponível.");
             const auto countObjects =
-                indexList->findChildren<QObject *>(QStringLiteral("indexCountLabel"));
+                rootObject->findChildren<QObject *>(QStringLiteral("indexCountLabel"));
             const auto slotObjects =
-                indexList->findChildren<QObject *>(QStringLiteral("indexFavoriteSlot"));
-            if (countObjects.size() < 3 || slotObjects.size() < 3)
-                return {};
+                rootObject->findChildren<QObject *>(QStringLiteral("indexFavoriteSlot"));
+            if (countObjects.size() < 3 || slotObjects.size() < 3) {
+                return QStringLiteral("WAIT: células de quantidade=%1, colunas de favorito=%2.")
+                    .arg(countObjects.size()).arg(slotObjects.size());
+            }
 
             bool firstRow = true;
             bool foundOneDigit = false;
@@ -248,7 +250,7 @@ int main(int argc, char *argv[])
                     return QStringLiteral("a quantidade do Índice não é um QQuickItem.");
                 QQuickItem *rowLayout = countItem->parentItem();
                 if (!rowLayout)
-                    return {};
+                    return QStringLiteral("WAIT: layout da linha ainda não foi criado.");
 
                 QQuickItem *slotItem = nullptr;
                 for (QObject *slotObject : slotObjects) {
@@ -259,12 +261,12 @@ int main(int argc, char *argv[])
                     }
                 }
                 if (!slotItem)
-                    return {};
+                    return QStringLiteral("WAIT: coluna de favorito ainda não está no mesmo layout.");
 
                 bool countOk = false;
                 const int count = countItem->property("text").toString().toInt(&countOk);
                 if (!countOk)
-                    return {};
+                    return QStringLiteral("WAIT: contagem ainda não está disponível.");
                 if (qAbs(countItem->width() - 48.0) > 0.5
                     || qAbs(slotItem->width() - 28.0) > 0.5) {
                     return QStringLiteral("as colunas de quantidade/favorito não têm largura fixa.");
@@ -285,16 +287,17 @@ int main(int argc, char *argv[])
                 foundOneDigit = foundOneDigit || count == 1;
                 foundTwoDigits = foundTwoDigits || (count >= 10 && count <= 99);
             }
-            if (!foundOneDigit || !foundTwoDigits)
-                return {};
+            if (!foundOneDigit || !foundTwoDigits) {
+                return QStringLiteral("WAIT: não há contagens de um e dois dígitos visíveis.");
+            }
             return QStringLiteral("OK");
         };
 
-        auto findIndexEntry = [&indexList](const QString &name) -> QObject * {
-            if (!indexList)
+        auto findIndexEntry = [&rootObject](const QString &name) -> QObject * {
+            if (!rootObject)
                 return nullptr;
             const auto rows =
-                indexList->findChildren<QObject *>(QStringLiteral("indexEntryDelegate"));
+                rootObject->findChildren<QObject *>(QStringLiteral("indexEntryDelegate"));
             for (QObject *row : rows) {
                 const QVariantMap data = row->property("modelData").toMap();
                 if (data.value(QStringLiteral("type")).toString() == QStringLiteral("collection")
@@ -329,9 +332,10 @@ int main(int argc, char *argv[])
                           .arg(entryList->property("visible").toBool())
                           .arg(entryList->property("height").toDouble())
                     : QStringLiteral("entryList=null");
+                const QString indexLayoutState = inspectIndexColumns();
                 failSmoke(QStringLiteral(
                     "timeout no smoke, etapa %1: view=%2, indexVisible=%3, modelRows=%4, "
-                    "indexCount=%5, renderedSections=%6, %7, %8.")
+                    "indexCount=%5, renderedSections=%6, %7, %8, layout=%9.")
                     .arg(state)
                     .arg(controller.view())
                     .arg(indexVisible)
@@ -339,7 +343,8 @@ int main(int argc, char *argv[])
                     .arg(indexCount)
                     .arg(renderedSections)
                     .arg(editorState)
-                    .arg(entryListState));
+                    .arg(entryListState)
+                    .arg(indexLayoutState));
                 return;
             }
 
@@ -417,7 +422,7 @@ int main(int argc, char *argv[])
                     return;
 
                 const QString layoutResult = inspectIndexColumns();
-                if (layoutResult.isEmpty())
+                if (layoutResult.startsWith(QStringLiteral("WAIT:")))
                     return;
                 if (layoutResult != QStringLiteral("OK")) {
                     failSmoke(layoutResult);
@@ -449,7 +454,7 @@ int main(int argc, char *argv[])
                     return;
                 }
                 const QString darkLayoutResult = inspectIndexColumns();
-                if (darkLayoutResult.isEmpty())
+                if (darkLayoutResult.startsWith(QStringLiteral("WAIT:")))
                     return;
                 if (darkLayoutResult != QStringLiteral("OK")) {
                     failSmoke(darkLayoutResult);
