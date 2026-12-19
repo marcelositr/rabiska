@@ -16,6 +16,7 @@
 #include <thread>
 #include <chrono>
 #include <QElapsedTimer>
+#include <QDateTime>
 #include <QSignalSpy>
 #include <QLocale>
 
@@ -1765,7 +1766,7 @@ private slots:
         QElapsedTimer beforeTimer;
         beforeTimer.start();
         for (int i = 0; i < 40; ++i)
-            seedRepository.entriesForToday(today);
+            seedRepository.entriesForDate(today);
         const qint64 beforeGetterMs = beforeTimer.elapsed();
 
         QElapsedTimer cachedTimer;
