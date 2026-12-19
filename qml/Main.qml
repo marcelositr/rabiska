@@ -99,11 +99,15 @@ ApplicationWindow {
     }
 
     function focusActiveEntryEditor() {
-        const editor = activeEntryEditor
-        if (!editor || !editor.visible)
+        entryList.forceLayout()
+        if (entryList.count > 0)
+            entryList.positionViewAtIndex(0, ListView.Beginning)
+        const row = entryList.itemAtIndex(0)
+        if (!row || !row.editor || !row.editor.visible)
             return false
-        editor.forceActiveFocus()
-        return editor.activeFocus
+        activeEntryEditor = row.editor
+        row.editor.forceActiveFocus()
+        return row.editor.activeFocus
     }
 
 
@@ -773,6 +777,7 @@ ApplicationWindow {
                     delegate: Item {
                         id: entryRow
                         required property var modelData
+                        property alias editor: rowEditor
                         Component.onCompleted: {
                             if (modelData.is_ghost !== true)
                                 window.activeEntryEditor = rowEditor
