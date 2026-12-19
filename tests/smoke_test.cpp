@@ -117,6 +117,12 @@ private slots:
                                       QStringLiteral("radio"), QStringLiteral("zebra"),
                                       QStringLiteral("Meses"), QStringLiteral("2027-01"),
                                       QStringLiteral("2027-03")}));
+
+        favorites.toggleFavorite(QStringLiteral("Linux"));
+        rows = favorites.indexRows(source);
+        QVERIFY(!rows.isEmpty());
+        QCOMPARE(rows.first().toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Coleções"));
     }
 
     void parsesPlainText()
