@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <component type="desktop-application">
   <id>io.github.marcelositr.Rabiska</id>
   <name>Rabiska</name>
   <summary>Uma folha eterna de digitação</summary>
-  <metadata_license>CC0-1.0</metadata_license>
+  <metadata_license>GPL-3.0-or-later</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <description>
     <p>Um caderno digital local-first de captura rápida. Hoje, Mês, Futuro, Índice, Busca e Coleção são visões sobre um único conjunto de registros.</p>
