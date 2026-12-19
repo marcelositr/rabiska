@@ -32,6 +32,56 @@ private slots:
         QCOMPARE(note.entry.text, QStringLiteral("ideia para o projeto"));
     }
 
+    void parsesAsciiTypeMarkers()
+    {
+        const auto task = EntryParser::parse(QStringLiteral("+ comprar cabo"));
+        QCOMPARE(task.entry.kind, EntryKind::Task);
+        QCOMPARE(task.entry.text, QStringLiteral("comprar cabo"));
+        QVERIFY(!task.entry.priority);
+        QVERIFY(task.entry.collection.isEmpty());
+
+        const auto event = EntryParser::parse(QStringLiteral("= consulta às 14h"));
+        QCOMPARE(event.entry.kind, EntryKind::Event);
+        QCOMPARE(event.entry.text, QStringLiteral("consulta às 14h"));
+        QVERIFY(!event.entry.priority);
+
+        const auto note = EntryParser::parse(QStringLiteral("~ ideia para o projeto"));
+        QCOMPARE(note.entry.kind, EntryKind::Note);
+        QCOMPARE(note.entry.text, QStringLiteral("ideia para o projeto"));
+        QVERIFY(!note.entry.priority);
+    }
+
+    void parsesPriorityAndCollectionIndependently()
+    {
+        const auto priority = EntryParser::parse(QStringLiteral("comprar cabo *"));
+        QCOMPARE(priority.entry.text, QStringLiteral("comprar cabo"));
+        QVERIFY(priority.entry.priority);
+        QVERIFY(priority.entry.collection.isEmpty());
+
+        const auto collection = EntryParser::parse(QStringLiteral("anotar leitura #radio"));
+        QCOMPARE(collection.entry.text, QStringLiteral("anotar leitura"));
+        QVERIFY(!collection.entry.priority);
+        QCOMPARE(collection.entry.collection, QStringLiteral("radio"));
+    }
+
+    void parsesCombinedAsciiMarkers()
+    {
+        const auto parsed = EntryParser::parse(QStringLiteral("+ comprar cabo * #radio"));
+        QCOMPARE(parsed.entry.kind, EntryKind::Task);
+        QCOMPARE(parsed.entry.text, QStringLiteral("comprar cabo"));
+        QVERIFY(parsed.entry.priority);
+        QCOMPARE(parsed.entry.collection, QStringLiteral("radio"));
+    }
+
+    void markerCharactersInsideWordsRemainText()
+    {
+        const auto parsed = EntryParser::parse(QStringLiteral("C++ usa operadores e item*"));
+        QCOMPARE(parsed.entry.kind, EntryKind::Common);
+        QCOMPARE(parsed.entry.text, QStringLiteral("C++ usa operadores e item*"));
+        QVERIFY(!parsed.entry.priority);
+        QVERIFY(parsed.entry.collection.isEmpty());
+    }
+
     void preservesInternalWhitespace()
     {
         const auto parsed = EntryParser::parse(QStringLiteral("texto   com   espaços"));

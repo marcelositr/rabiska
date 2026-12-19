@@ -46,3 +46,4 @@ Decisões fechadas antes da implementação da Fatia 1.
 - O repositório usa objetos Git SHA-256. A CI usa `actions/checkout@v7`, com checkout Git nativo, sem conversão de hash ou download TAR.
 - Monthly, Future, Index e busca são consultas diretas ao conjunto único de Entries. A busca simples usa `QString::contains` sem FTS5; a coleção é filtrada por igualdade sem distinção de maiúsculas/minúsculas.
 - O Index é derivado dos registros ativos e agrupa meses e coleções com contagem. Não existe tabela nem manutenção manual de índices.
+\n- Os marcadores de tipo usam tokens ASCII isolados: `+` para tarefa, `=` para evento e `~` para nota. `*` continua sendo prioridade e `#nome` identifica uma coleção; cada token só é interpretado quando separado por espaços ou limites da linha.\n

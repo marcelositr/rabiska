@@ -24,7 +24,9 @@ ParsedEntry EntryParser::parse(const QString &line)
         return parsed;
 
     QString content = line;
-    const QRegularExpression typeExpression(QStringLiteral("(^|\\s)([•○–])(?=\\s|$)"));
+
+    // ASCII markers are intentionally single, whitespace-delimited tokens.
+    const QRegularExpression typeExpression(QStringLiteral("(^|\\s)([+=~])(?=\\s|$)"));
     const auto typeMatches = captures(content, typeExpression);
     QSet<QString> types;
     for (const QString &match : typeMatches)
@@ -32,9 +34,9 @@ ParsedEntry EntryParser::parse(const QString &line)
 
     if (types.size() == 1) {
         const QString marker = *types.constBegin();
-        if (marker == QStringLiteral("•"))
+        if (marker == QStringLiteral("+"))
             parsed.entry.kind = EntryKind::Task;
-        else if (marker == QStringLiteral("○"))
+        else if (marker == QStringLiteral("="))
             parsed.entry.kind = EntryKind::Event;
         else
             parsed.entry.kind = EntryKind::Note;
@@ -47,6 +49,7 @@ ParsedEntry EntryParser::parse(const QString &line)
         content.remove(completedExpression);
     }
 
+    // Asterisk is a priority flag only when it is a standalone token.
     const QRegularExpression priorityExpression(QStringLiteral("(^|\\s)\\*(?=\\s|$)"));
     if (!captures(content, priorityExpression).isEmpty()) {
         parsed.entry.priority = true;
@@ -76,7 +79,7 @@ ParsedEntry EntryParser::parse(const QString &line)
 
     const QRegularExpression collectionExpression(QStringLiteral("(^|\\s)#([\\p{L}\\p{N}][\\p{L}\\p{N}_-]*)(?=\\s|$)"));
     const auto collectionMatches = captures(content, collectionExpression);
-    if (!collectionMatches.isEmpty()) {
+    if (collectionMatches.size() == 1) {
         const auto match = collectionExpression.match(content);
         if (match.hasMatch()) {
             parsed.entry.collection = match.captured(2);

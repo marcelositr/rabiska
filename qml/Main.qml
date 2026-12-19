@@ -234,14 +234,14 @@ ApplicationWindow {
 
                 Label {
                     visible: captureController.view === "monthly" && modelData.is_ghost !== true
-                    text: modelData.active_date
+                    text: modelData.active_date || ""
                     font.pixelSize: 11
                     opacity: 0.6
                 }
 
                 ToolButton {
                     visible: modelData.is_ghost !== true
-                    text: modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "•" : modelData.kind === 2 ? "○" : modelData.kind === 3 ? "–" : " "
+                    text: modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " "
                     enabled: modelData.status !== 2
                     onClicked: captureController.complete(modelData.id)
                 }
