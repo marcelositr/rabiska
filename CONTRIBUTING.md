@@ -1,29 +1,34 @@
 # Contribuindo com o Rabiska
 
-O Rabiska é uma folha eterna de digitação. Antes de propor uma funcionalidade, confira se ela preserva os princípios do projeto:
+O Rabiska é uma folha eterna de digitação. Antes de propor uma funcionalidade, confira se ela preserva:
 
 - captura sem classificação obrigatória;
 - um único registro, sem duplicação entre visões;
-- Daily, Monthly, Future e Index como consultas;
-- local-first, offline e sem conta obrigatória;
+- Hoje, Mês, Futuro, Índice, Busca e Coleção como consultas;
+- uso local e offline;
 - dados exportáveis em Markdown;
 - sensação de página, não de sistema.
 
-Funcionalidade que exige formulário, classificação antes de capturar ou manutenção constante provavelmente está errada para este produto.
+Mudanças que adicionem etapas antes da captura ou manutenção constante precisam de uma justificativa clara.
 
 ## Desenvolvimento
 
-Requer CMake, compilador C++20 e Qt 6 com Quick, Sql e Test.
+Requisitos: CMake 3.21+, compilador C++20, Qt 6.4+ com Quick, Sql e Test, plugin SQL SQLite e módulos QML usados pela interface.
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
+
+O smoke da interface pode ser executado em ambiente gráfico offscreen com `QT_QPA_PLATFORM=offscreen RABISKA_CI_SMOKE=1 ./build/rabiska`. O smoke isola HOME, diretórios XDG, banco e configurações em uma pasta temporária.
 
 ## Pull requests
 
 - Explique o problema antes da solução.
 - Mantenha a mudança pequena e testável.
-- Inclua testes para regras de captura, migração, visões e importação/exportação quando elas forem afetadas.
-- Registre decisões novas em `docs/decisions.md`.
+- Inclua ou atualize testes para regras de captura, migração, visões, concorrência e importação/exportação quando afetadas.
+- Atualize `docs/specification.md` quando o comportamento observável mudar e `docs/decisions.md` quando uma decisão técnica ou de produto mudar.
+- Não altere silenciosamente o formato Markdown, o schema ou a sintaxe de captura.
+
+Trabalhe em uma branch baseada na branch de desenvolvimento apropriada. A branch de trabalho atual não é garantia de estabilidade; mudanças só entram em `main` após revisão e decisão explícita do mantenedor.

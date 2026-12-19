@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Rabiska
+Comment=Uma folha eterna de digitação
+Exec=rabiska
+Icon=io.github.marcelositr.Rabiska
+Terminal=false
+Categories=Office;Utility;
+Keywords=notas;captura;anotações;
+StartupNotify=true

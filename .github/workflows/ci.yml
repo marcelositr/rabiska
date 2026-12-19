@@ -58,8 +58,18 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --verbose
 
-      - name: Smoke test QML startup
+      - name: Install to temporary prefix
+        run: cmake --install build --prefix "$RUNNER_TEMP/rabiska-prefix"
+
+      - name: Verify installed layout
+        run: |
+          test -x "$RUNNER_TEMP/rabiska-prefix/bin/rabiska"
+          test -f "$RUNNER_TEMP/rabiska-prefix/share/applications/io.github.marcelositr.Rabiska.desktop"
+          test -f "$RUNNER_TEMP/rabiska-prefix/share/icons/hicolor/scalable/apps/io.github.marcelositr.Rabiska.svg"
+          test -f "$RUNNER_TEMP/rabiska-prefix/share/metainfo/io.github.marcelositr.Rabiska.metainfo.xml"
+
+      - name: Smoke test installed QML application
         env:
           QT_QPA_PLATFORM: offscreen
           RABISKA_CI_SMOKE: "1"
-        run: ./build/rabiska
+        run: "$RUNNER_TEMP/rabiska-prefix/bin/rabiska"

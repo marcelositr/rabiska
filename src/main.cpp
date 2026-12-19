@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "CaptureController.h"
 #include "CollectionFavorites.h"
 
@@ -245,12 +246,9 @@ int main(int argc, char *argv[])
                           .arg(entryList->property("visible").toBool())
                           .arg(entryList->property("height").toDouble())
                     : QStringLiteral("entryList=null");
-                const QString editorLookupState = rootObject
-                    ? rootObject->property("activeEditorDebug").toString()
-                    : QStringLiteral("activeEditorDebug=null");
                 failSmoke(QStringLiteral(
                     "timeout no smoke, etapa %1: view=%2, indexVisible=%3, modelRows=%4, "
-                    "indexCount=%5, renderedSections=%6, %7, %8, lookup=%9.")
+                    "indexCount=%5, renderedSections=%6, %7, %8.")
                     .arg(state)
                     .arg(controller.view())
                     .arg(indexVisible)
@@ -258,8 +256,7 @@ int main(int argc, char *argv[])
                     .arg(indexCount)
                     .arg(renderedSections)
                     .arg(editorState)
-                    .arg(entryListState)
-                    .arg(editorLookupState));
+                    .arg(entryListState));
                 return;
             }
 
@@ -472,17 +469,14 @@ int main(int argc, char *argv[])
                 return;
 
             case 15: {
-                QVariant focusResult;
-                if (!QMetaObject::invokeMethod(rootObject, "focusActiveEntryEditor",
-                                               Qt::DirectConnection,
-                                               Q_RETURN_ARG(QVariant, focusResult))) {
-                    failSmoke(QStringLiteral("não foi possível invocar a função QML de foco do editor."));
+                rowEditor = rootObject->property("activeEntryEditor").value<QObject *>();
+                if (!rowEditor)
+                    return;
+                if (!QMetaObject::invokeMethod(rowEditor, "forceActiveFocus", Qt::DirectConnection)) {
+                    failSmoke(QStringLiteral("não foi possível focar o editor da linha no smoke."));
                     return;
                 }
-                if (!focusResult.toBool())
-                    return;
-                rowEditor = rootObject->property("activeEntryEditor").value<QObject *>();
-                if (!rowEditor || !rowEditor->property("activeFocus").toBool())
+                if (!rowEditor->property("activeFocus").toBool())
                     return;
                 state = 12;
                 return;
