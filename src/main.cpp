@@ -146,6 +146,7 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     QGuiApplication::setOrganizationName(QStringLiteral("Rabiska"));
     QGuiApplication::setApplicationName(QStringLiteral("Rabiska"));
+    QGuiApplication::setDesktopFileName(QStringLiteral("io.github.marcelositr.Rabiska"));
 
     if (smokeMode) {
         const QString settingsPath = QSettings().fileName();
