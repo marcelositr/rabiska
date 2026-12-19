@@ -444,13 +444,21 @@ int main(int argc, char *argv[])
                 state = 15;
                 return;
 
-            case 15:
+            case 15: {
                 rowEditor = rootObject->property("activeEntryEditor").value<QObject *>();
                 if (!rowEditor)
                     return;
-                rowEditor->setProperty("focus", true);
+                bool focusRequested = false;
+                if (!QMetaObject::invokeMethod(rootObject, "focusActiveEntryEditor",
+                                               Qt::DirectConnection,
+                                               Q_RETURN_ARG(bool, focusRequested))
+                    || !focusRequested) {
+                    failSmoke(QStringLiteral("o editor de linha não está visível para receber foco."));
+                    return;
+                }
                 state = 12;
                 return;
+            }
 
             case 9:
                 if (controller.view() != QStringLiteral("search")

@@ -98,6 +98,13 @@ ApplicationWindow {
         indexRows = collectionFavorites.indexRows(captureController.indexItems)
     }
 
+    function focusActiveEntryEditor() {
+        if (!activeEntryEditor || !activeEntryEditor.visible)
+            return false
+        activeEntryEditor.forceActiveFocus()
+        return true
+    }
+
     Connections {
         target: captureController
         function onViewChanged() { window.refreshIndexRows() }
