@@ -20,7 +20,7 @@ void smokeMessageHandler(QtMsgType type, const QMessageLogContext &, const QStri
     if (type == QtWarningMsg)
         smokeWarningSeen = true;
     const QByteArray bytes = message.toLocal8Bit();
-    std::fprintf(stderr, "%s\\n", bytes.constData());
+    std::fprintf(stderr, "%s\n", bytes.constData());
 }
 }
 
