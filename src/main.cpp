@@ -191,7 +191,9 @@ int main(int argc, char *argv[])
         int state = 0;
         QObject *rootObject = nullptr;
         QObject *captureField = nullptr;
+        QObject *captureRow = nullptr;
         QObject *searchField = nullptr;
+        QObject *emptyStateLabel = nullptr;
         QObject *scheduleField = nullptr;
         QObject *rowEditor = nullptr;
         QObject *indexList = nullptr;
@@ -201,6 +203,7 @@ int main(int argc, char *argv[])
         QObject *indexButton = nullptr;
         QString smokeEntryId;
         QString storedSchedule;
+        qint64 searchQueryStartedAt = 0;
 
         auto sendKey = [](QObject *target, int key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
             if (!target)
@@ -222,6 +225,84 @@ int main(int argc, char *argv[])
             std::fprintf(stderr, "SMOKE FAILURE: %s\n", reason.toLocal8Bit().constData());
             smokePoller.stop();
             app.exit(2);
+        };
+
+        auto inspectIndexColumns = [&indexList]() -> QString {
+            if (!indexList)
+                return {};
+            const auto countObjects =
+                indexList->findChildren<QObject *>(QStringLiteral("indexCountLabel"));
+            const auto slotObjects =
+                indexList->findChildren<QObject *>(QStringLiteral("indexFavoriteSlot"));
+            if (countObjects.size() < 3 || slotObjects.size() < 3)
+                return {};
+
+            bool firstRow = true;
+            bool foundOneDigit = false;
+            bool foundTwoDigits = false;
+            qreal expectedCountX = 0;
+            qreal expectedSlotX = 0;
+            for (QObject *countObject : countObjects) {
+                auto *countItem = qobject_cast<QQuickItem *>(countObject);
+                if (!countItem)
+                    return QStringLiteral("a quantidade do Índice não é um QQuickItem.");
+                QQuickItem *rowLayout = countItem->parentItem();
+                if (!rowLayout)
+                    return {};
+
+                QQuickItem *slotItem = nullptr;
+                for (QObject *slotObject : slotObjects) {
+                    auto *candidate = qobject_cast<QQuickItem *>(slotObject);
+                    if (candidate && candidate->parentItem() == rowLayout) {
+                        slotItem = candidate;
+                        break;
+                    }
+                }
+                if (!slotItem)
+                    return {};
+
+                bool countOk = false;
+                const int count = countItem->property("text").toString().toInt(&countOk);
+                if (!countOk)
+                    return {};
+                if (qAbs(countItem->width() - 48.0) > 0.5
+                    || qAbs(slotItem->width() - 28.0) > 0.5) {
+                    return QStringLiteral("as colunas de quantidade/favorito não têm largura fixa.");
+                }
+                if (countItem->property("horizontalAlignment").toInt() != Qt::AlignRight)
+                    return QStringLiteral("a quantidade do Índice não está alinhada à direita.");
+                if (qAbs(slotItem->x() + slotItem->width() - rowLayout->width()) > 0.5)
+                    return QStringLiteral("a coluna de favorito não está no extremo direito.");
+                if (firstRow) {
+                    expectedCountX = countItem->x();
+                    expectedSlotX = slotItem->x();
+                    firstRow = false;
+                } else if (qAbs(countItem->x() - expectedCountX) > 0.5
+                           || qAbs(slotItem->x() - expectedSlotX) > 0.5) {
+                    return QStringLiteral("quantidades/estrelas mudam de coluna entre linhas do Índice.");
+                }
+
+                foundOneDigit = foundOneDigit || count == 1;
+                foundTwoDigits = foundTwoDigits || (count >= 10 && count <= 99);
+            }
+            if (!foundOneDigit || !foundTwoDigits)
+                return {};
+            return QStringLiteral("OK");
+        };
+
+        auto findIndexEntry = [&indexList](const QString &name) -> QObject * {
+            if (!indexList)
+                return nullptr;
+            const auto rows =
+                indexList->findChildren<QObject *>(QStringLiteral("indexEntryDelegate"));
+            for (QObject *row : rows) {
+                const QVariantMap data = row->property("modelData").toMap();
+                if (data.value(QStringLiteral("type")).toString() == QStringLiteral("collection")
+                    && data.value(QStringLiteral("name")).toString() == name) {
+                    return row;
+                }
+            }
+            return nullptr;
         };
 
         QObject::connect(&smokePoller, &QTimer::timeout, &app, [&] {
@@ -265,7 +346,9 @@ int main(int argc, char *argv[])
             if (!rootObject && !engine.rootObjects().isEmpty()) {
                 rootObject = engine.rootObjects().first();
                 captureField = rootObject->findChild<QObject *>(QStringLiteral("captureField"));
+                captureRow = rootObject->findChild<QObject *>(QStringLiteral("captureRow"));
                 searchField = rootObject->findChild<QObject *>(QStringLiteral("searchField"));
+                emptyStateLabel = rootObject->findChild<QObject *>(QStringLiteral("emptyStateLabel"));
                 scheduleField = rootObject->findChild<QObject *>(QStringLiteral("scheduleField"));
                 rowEditor = rootObject->findChild<QObject *>(QStringLiteral("rowEditor"));
                 indexList = rootObject->findChild<QObject *>(QStringLiteral("indexList"));
@@ -302,6 +385,15 @@ int main(int argc, char *argv[])
                 }
                 smokeEntryId = controller.entries().first().toMap()
                     .value(QStringLiteral("id")).toString();
+                for (int i = 0; i < 11; ++i) {
+                    const QString line =
+                        QStringLiteral("~ CI index alignment %1 #ci-many").arg(i + 1);
+                    if (!controller.capture(line)) {
+                        failSmoke(QStringLiteral("não foi possível preparar contagens de dois dígitos no Índice: ")
+                                  + controller.error());
+                        return;
+                    }
+                }
                 state = 1;
                 return;
 
@@ -320,9 +412,92 @@ int main(int argc, char *argv[])
                     rootObject->property("renderedIndexSectionCount").toInt();
                 if (controller.view() != QStringLiteral("index")
                     || !indexList->property("visible").toBool()
-                    || indexList->property("count").toInt() < 4
+                    || indexList->property("count").toInt() < 5
                     || renderedSections < 2)
                     return;
+
+                const QString layoutResult = inspectIndexColumns();
+                if (layoutResult.isEmpty())
+                    return;
+                if (layoutResult != QStringLiteral("OK")) {
+                    failSmoke(layoutResult);
+                    return;
+                }
+
+                auto *renderedWindow = qobject_cast<QQuickWindow *>(rootObject);
+                if (!renderedWindow) {
+                    failSmoke(QStringLiteral("a janela do Índice não é um QQuickWindow."));
+                    return;
+                }
+                themeSettings.setMode(QStringLiteral("light"));
+                QCoreApplication::processEvents();
+                const QImage lightIndexFrame = renderedWindow->grabWindow();
+                if (lightIndexFrame.isNull()
+                    || lightIndexFrame.pixelColor(5, 5) != QColor(QStringLiteral("#FAF6EE"))) {
+                    failSmoke(QStringLiteral("o Índice não renderizou corretamente no tema claro."));
+                    return;
+                }
+                if (inspectIndexColumns() != QStringLiteral("OK"))
+                    return;
+
+                themeSettings.setMode(QStringLiteral("dark"));
+                QCoreApplication::processEvents();
+                const QImage darkIndexFrame = renderedWindow->grabWindow();
+                if (darkIndexFrame.isNull()
+                    || darkIndexFrame.pixelColor(5, 5) != QColor(QStringLiteral("#1E1B17"))) {
+                    failSmoke(QStringLiteral("o Índice não renderizou corretamente no tema escuro."));
+                    return;
+                }
+                const QString darkLayoutResult = inspectIndexColumns();
+                if (darkLayoutResult.isEmpty())
+                    return;
+                if (darkLayoutResult != QStringLiteral("OK")) {
+                    failSmoke(darkLayoutResult);
+                    return;
+                }
+
+                themeSettings.setMode(QStringLiteral("light"));
+                QCoreApplication::processEvents();
+
+                QObject *manyRow = findIndexEntry(QStringLiteral("ci-many"));
+                if (!manyRow)
+                    return;
+                QObject *nameButton = manyRow->findChild<QObject *>(QStringLiteral("indexNameButton"));
+                if (!nameButton
+                    || !QMetaObject::invokeMethod(nameButton, "clicked", Qt::DirectConnection)) {
+                    failSmoke(QStringLiteral("não foi possível acionar o nome da coleção no Índice."));
+                    return;
+                }
+                if (controller.view() != QStringLiteral("collection")
+                    || controller.entries().size() != 11) {
+                    failSmoke(QStringLiteral("clicar no nome não abriu a coleção correspondente."));
+                    return;
+                }
+                controller.navigate(QStringLiteral("index"));
+                state = 20;
+                return;
+            }
+
+            case 20: {
+                if (controller.view() != QStringLiteral("index")
+                    || !indexList->property("visible").toBool())
+                    return;
+                QObject *manyRow = findIndexEntry(QStringLiteral("ci-many"));
+                if (!manyRow)
+                    return;
+                QObject *favoriteButton =
+                    manyRow->findChild<QObject *>(QStringLiteral("indexFavoriteButton"));
+                if (!favoriteButton || !favoriteButton->property("visible").toBool())
+                    return;
+                if (!QMetaObject::invokeMethod(favoriteButton, "clicked", Qt::DirectConnection)) {
+                    failSmoke(QStringLiteral("não foi possível acionar a estrela da coleção no Índice."));
+                    return;
+                }
+                if (controller.view() != QStringLiteral("index")
+                    || !collectionFavorites.isFavorite(QStringLiteral("ci-many"))) {
+                    failSmoke(QStringLiteral("clicar na estrela navegou ou não alternou o favorito."));
+                    return;
+                }
                 controller.navigate(QStringLiteral("monthly"));
                 state = 3;
                 return;
@@ -490,6 +665,55 @@ int main(int argc, char *argv[])
                 if (controller.view() != QStringLiteral("search")
                     || !searchField->property("activeFocus").toBool())
                     return;
+                if (!captureRow || captureRow->property("visible").toBool()) {
+                    failSmoke(QStringLiteral("a Busca ainda exibe a linha de captura."));
+                    return;
+                }
+                if (!emptyStateLabel
+                    || emptyStateLabel->property("text").toString()
+                        != QStringLiteral("Digite algo para buscar.")) {
+                    failSmoke(QStringLiteral("o estado vazio da Busca não mostra a dica de pesquisa."));
+                    return;
+                }
+                if (!sendKey(rootObject, Qt::Key_L, Qt::ControlModifier)) {
+                    failSmoke(QStringLiteral("Ctrl+L não foi enviado a partir da Busca."));
+                    return;
+                }
+                state = 16;
+                return;
+
+            case 16:
+                if (controller.view() != QStringLiteral("daily")
+                    || !captureRow->property("visible").toBool()
+                    || !captureField->property("activeFocus").toBool())
+                    return;
+                if (!sendKey(rootObject, Qt::Key_F, Qt::ControlModifier)) {
+                    failSmoke(QStringLiteral("Ctrl+F não reabriu a Busca a partir de Hoje."));
+                    return;
+                }
+                state = 17;
+                return;
+
+            case 17:
+                if (controller.view() != QStringLiteral("search")
+                    || captureRow->property("visible").toBool()
+                    || !searchField->property("activeFocus").toBool())
+                    return;
+                controller.setSearchTerm(QStringLiteral("sem resultado exclusivo do smoke"));
+                searchQueryStartedAt = smokeElapsed.elapsed();
+                state = 18;
+                return;
+
+            case 18:
+                if (smokeElapsed.elapsed() - searchQueryStartedAt < 250)
+                    return;
+                if (!controller.entries().isEmpty()
+                    || !emptyStateLabel->property("visible").toBool()
+                    || emptyStateLabel->property("text").toString()
+                        != QStringLiteral("Nada encontrado.")) {
+                    failSmoke(QStringLiteral("a Busca sem resultados não mostrou a mensagem correta."));
+                    return;
+                }
                 if (!sendFocusedUndo(searchField)) {
                     failSmoke(QStringLiteral("Ctrl+Z não foi enviado ao campo Busca focado."));
                     return;
