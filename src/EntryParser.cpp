@@ -72,11 +72,11 @@ bool isValidDestination(const QString &destination, bool *isMonth)
 }
 }
 
-ParsedEntry EntryParser::parse(const QString &line)
+ParsedEntry EntryParser::parse(const QString &line, const QDate &createdLocalDate)
 {
     ParsedEntry parsed;
     parsed.original = line;
-    parsed.entry = Entry::create(line);
+    parsed.entry = Entry::create(line, createdLocalDate);
 
     if (line.trimmed().isEmpty() || isMarkerOnlyLine(line))
         return parsed;

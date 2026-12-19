@@ -247,7 +247,7 @@ private slots:
 
     void parsesPlainText()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("anotar consumo de energia"));
+        const auto parsed = EntryParser::parse(QStringLiteral("anotar consumo de energia"), kFixedToday);
         QCOMPARE(parsed.entry.kind, EntryKind::Common);
         QCOMPARE(parsed.entry.text, QStringLiteral("anotar consumo de energia"));
         QCOMPARE(parsed.entry.status, EntryStatus::Open);
@@ -256,11 +256,11 @@ private slots:
 
     void parsesEventAndInspiredNote()
     {
-        const auto event = EntryParser::parse(QStringLiteral("= consulta às 14h"));
+        const auto event = EntryParser::parse(QStringLiteral("= consulta às 14h"), kFixedToday);
         QCOMPARE(event.entry.kind, EntryKind::Event);
         QCOMPARE(event.entry.text, QStringLiteral("consulta às 14h"));
 
-        const auto note = EntryParser::parse(QStringLiteral("~ ! ideia para o projeto"));
+        const auto note = EntryParser::parse(QStringLiteral("~ ! ideia para o projeto"), kFixedToday);
         QCOMPARE(note.entry.kind, EntryKind::Note);
         QVERIFY(note.entry.inspiration);
         QCOMPARE(note.entry.text, QStringLiteral("ideia para o projeto"));
@@ -268,18 +268,18 @@ private slots:
 
     void parsesAsciiTypeMarkers()
     {
-        const auto task = EntryParser::parse(QStringLiteral("+ comprar cabo"));
+        const auto task = EntryParser::parse(QStringLiteral("+ comprar cabo"), kFixedToday);
         QCOMPARE(task.entry.kind, EntryKind::Task);
         QCOMPARE(task.entry.text, QStringLiteral("comprar cabo"));
         QVERIFY(!task.entry.priority);
         QVERIFY(task.entry.collection.isEmpty());
 
-        const auto event = EntryParser::parse(QStringLiteral("= consulta às 14h"));
+        const auto event = EntryParser::parse(QStringLiteral("= consulta às 14h"), kFixedToday);
         QCOMPARE(event.entry.kind, EntryKind::Event);
         QCOMPARE(event.entry.text, QStringLiteral("consulta às 14h"));
         QVERIFY(!event.entry.priority);
 
-        const auto note = EntryParser::parse(QStringLiteral("~ ideia para o projeto"));
+        const auto note = EntryParser::parse(QStringLiteral("~ ideia para o projeto"), kFixedToday);
         QCOMPARE(note.entry.kind, EntryKind::Note);
         QCOMPARE(note.entry.text, QStringLiteral("ideia para o projeto"));
         QVERIFY(!note.entry.priority);
@@ -287,12 +287,12 @@ private slots:
 
     void parsesPriorityAndCollectionIndependently()
     {
-        const auto priority = EntryParser::parse(QStringLiteral("comprar cabo *"));
+        const auto priority = EntryParser::parse(QStringLiteral("comprar cabo *"), kFixedToday);
         QCOMPARE(priority.entry.text, QStringLiteral("comprar cabo"));
         QVERIFY(priority.entry.priority);
         QVERIFY(priority.entry.collection.isEmpty());
 
-        const auto collection = EntryParser::parse(QStringLiteral("anotar leitura #radio"));
+        const auto collection = EntryParser::parse(QStringLiteral("anotar leitura #radio"), kFixedToday);
         QCOMPARE(collection.entry.text, QStringLiteral("anotar leitura"));
         QVERIFY(!collection.entry.priority);
         QCOMPARE(collection.entry.collection, QStringLiteral("radio"));
@@ -300,7 +300,7 @@ private slots:
 
     void parsesCollectionOnlyLineWithoutLosingMetadata()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("#linux"));
+        const auto parsed = EntryParser::parse(QStringLiteral("#linux"), kFixedToday);
         QCOMPARE(parsed.entry.collection, QStringLiteral("linux"));
         QCOMPARE(parsed.entry.text, QStringLiteral("#linux"));
         QVERIFY(!parsed.entry.priority);
@@ -309,7 +309,7 @@ private slots:
 
     void parsesCombinedAsciiMarkers()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("+ comprar cabo * #radio"));
+        const auto parsed = EntryParser::parse(QStringLiteral("+ comprar cabo * #radio"), kFixedToday);
         QCOMPARE(parsed.entry.kind, EntryKind::Task);
         QCOMPARE(parsed.entry.text, QStringLiteral("comprar cabo"));
         QVERIFY(parsed.entry.priority);
@@ -318,7 +318,7 @@ private slots:
 
     void markerCharactersInsideWordsRemainText()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("C++ usa operadores e item*"));
+        const auto parsed = EntryParser::parse(QStringLiteral("C++ usa operadores e item*"), kFixedToday);
         QCOMPARE(parsed.entry.kind, EntryKind::Common);
         QCOMPARE(parsed.entry.text, QStringLiteral("C++ usa operadores e item*"));
         QVERIFY(!parsed.entry.priority);
@@ -327,7 +327,7 @@ private slots:
 
     void parsesFirstHashtagAndKeepsFollowingTags()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("revisar #radio #linux depois"));
+        const auto parsed = EntryParser::parse(QStringLiteral("revisar #radio #linux depois"), kFixedToday);
         QCOMPARE(parsed.entry.collection, QStringLiteral("radio"));
         QCOMPARE(parsed.entry.text, QStringLiteral("revisar #linux depois"));
     }
@@ -335,7 +335,7 @@ private slots:
     void symbolOnlyLinesRemainUnparsed()
     {
         const QString line = QStringLiteral("+ = ~ X * !");
-        const auto parsed = EntryParser::parse(line);
+        const auto parsed = EntryParser::parse(line, kFixedToday);
         QCOMPARE(parsed.entry.text, line);
         QCOMPARE(parsed.entry.kind, EntryKind::Common);
         QCOMPARE(parsed.entry.status, EntryStatus::Open);
@@ -348,40 +348,40 @@ private slots:
 
     void statusAndInspirationInsideSentencesRemainLiteral()
     {
-        const auto status = EntryParser::parse(QStringLiteral("marcar X no mapa"));
+        const auto status = EntryParser::parse(QStringLiteral("marcar X no mapa"), kFixedToday);
         QCOMPARE(status.entry.status, EntryStatus::Open);
         QCOMPARE(status.entry.text, QStringLiteral("marcar X no mapa"));
 
-        const auto inspiration = EntryParser::parse(QStringLiteral("gritar ! agora"));
+        const auto inspiration = EntryParser::parse(QStringLiteral("gritar ! agora"), kFixedToday);
         QVERIFY(!inspiration.entry.inspiration);
         QCOMPARE(inspiration.entry.text, QStringLiteral("gritar ! agora"));
     }
 
     void removesOnlyRecognizedMarkerOccurrences()
     {
-        const auto completed = EntryParser::parse(QStringLiteral("X revisar X"));
+        const auto completed = EntryParser::parse(QStringLiteral("X revisar X"), kFixedToday);
         QCOMPARE(completed.entry.status, EntryStatus::Done);
         QCOMPARE(completed.entry.text, QStringLiteral("revisar X"));
 
-        const auto inspired = EntryParser::parse(QStringLiteral("! anotar ! no caderno"));
+        const auto inspired = EntryParser::parse(QStringLiteral("! anotar ! no caderno"), kFixedToday);
         QVERIFY(inspired.entry.inspiration);
         QCOMPARE(inspired.entry.text, QStringLiteral("anotar ! no caderno"));
 
-        const auto task = EntryParser::parse(QStringLiteral("+ escrever C++"));
+        const auto task = EntryParser::parse(QStringLiteral("+ escrever C++"), kFixedToday);
         QCOMPARE(task.entry.kind, EntryKind::Task);
         QCOMPARE(task.entry.text, QStringLiteral("escrever C++"));
     }
 
     void repeatedTypeMarkersRemainLiteral()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("+ + texto"));
+        const auto parsed = EntryParser::parse(QStringLiteral("+ + texto"), kFixedToday);
         QCOMPARE(parsed.entry.kind, EntryKind::Common);
         QCOMPARE(parsed.entry.text, QStringLiteral("+ + texto"));
     }
 
     void repeatedPriorityMarkersRemainLiteral()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("* * revisar"));
+        const auto parsed = EntryParser::parse(QStringLiteral("* * revisar"), kFixedToday);
         QVERIFY(!parsed.entry.priority);
         QCOMPARE(parsed.entry.text, QStringLiteral("* * revisar"));
     }
@@ -389,7 +389,7 @@ private slots:
     void validDestinationWinsOverInvalidDestination()
     {
         const auto parsed = EntryParser::parse(
-            QStringLiteral("revisar >2027-02-30 >2027-03-01"));
+            QStringLiteral("revisar >2027-02-30 >2027-03-01"), kFixedToday);
         QCOMPARE(parsed.entry.scheduledDate, QStringLiteral("2027-03-01"));
         QVERIFY(parsed.entry.scheduledMonth.isEmpty());
         QCOMPARE(parsed.entry.text, QStringLiteral("revisar >2027-02-30"));
@@ -397,21 +397,21 @@ private slots:
 
     void hashtagBeforePunctuationPreservesPunctuation()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("#radio, revisar"));
+        const auto parsed = EntryParser::parse(QStringLiteral("#radio, revisar"), kFixedToday);
         QCOMPARE(parsed.entry.collection, QStringLiteral("radio"));
         QCOMPARE(parsed.entry.text, QStringLiteral(", revisar"));
     }
 
     void parsesAccentedCollectionNames()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("anotar #rádio"));
+        const auto parsed = EntryParser::parse(QStringLiteral("anotar #rádio"), kFixedToday);
         QCOMPARE(parsed.entry.collection, QStringLiteral("rádio"));
         QCOMPARE(parsed.entry.text, QStringLiteral("anotar"));
     }
 
     void invalidLeapDayDestinationRemainsLiteral()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("anotar >2027-02-30"));
+        const auto parsed = EntryParser::parse(QStringLiteral("anotar >2027-02-30"), kFixedToday);
         QVERIFY(parsed.entry.scheduledDate.isEmpty());
         QVERIFY(parsed.entry.scheduledMonth.isEmpty());
         QCOMPARE(parsed.entry.text, QStringLiteral("anotar >2027-02-30"));
@@ -424,7 +424,7 @@ private slots:
         {
             EntryRepository repository(path);
             QVERIFY2(repository.isOpen(), qPrintable(repository.errorString()));
-            QVERIFY(repository.add(Entry::create(QStringLiteral("schema atual"))));
+            QVERIFY(repository.add(Entry::create(QStringLiteral("schema atual"), kFixedToday)));
         }
         const QString connectionName = QStringLiteral("rabiska-check-version-new");
         {
@@ -478,7 +478,7 @@ private slots:
         {
             EntryRepository repository(path);
             QVERIFY(repository.isOpen());
-            QVERIFY(repository.add(Entry::create(QStringLiteral("não tocar"))));
+            QVERIFY(repository.add(Entry::create(QStringLiteral("não tocar"), kFixedToday)));
         }
         const QString connectionName = QStringLiteral("rabiska-set-future-version");
         {
@@ -623,7 +623,7 @@ private slots:
             for (int i = 0; i < 12; ++i) {
                 const QString text = QStringLiteral("instância %1 registro %2")
                     .arg(workerNumber).arg(i);
-                if (repository.add(Entry::create(text)))
+                if (repository.add(Entry::create(text, kFixedToday)))
                     successes.fetch_add(1);
                 else
                     failures.fetch_add(1);
@@ -656,7 +656,7 @@ private slots:
         const QString path = directory.filePath(QStringLiteral("completion-toggle.sqlite"));
         EntryRepository first(path);
         QVERIFY2(first.isOpen(), qPrintable(first.errorString()));
-        Entry entry = Entry::create(QStringLiteral("alternar conclusão"));
+        Entry entry = Entry::create(QStringLiteral("alternar conclusão"), kFixedToday);
         QVERIFY(first.add(entry));
 
         EntryRepository second(path);
@@ -683,7 +683,7 @@ private slots:
         const QString path = directory.filePath(QStringLiteral("concurrent-edit.sqlite"));
         EntryRepository first(path);
         QVERIFY2(first.isOpen(), qPrintable(first.errorString()));
-        QVERIFY(first.add(Entry::create(QStringLiteral("original"))));
+        QVERIFY(first.add(Entry::create(QStringLiteral("original"), kFixedToday)));
         EntryRepository second(path);
         QVERIFY2(second.isOpen(), qPrintable(second.errorString()));
         Entry stale = second.allEntries().first();
@@ -723,7 +723,7 @@ private slots:
         const QString path = directory.filePath(QStringLiteral("undo-corrupt-before.sqlite"));
         EntryRepository repository(path);
         QVERIFY2(repository.isOpen(), qPrintable(repository.errorString()));
-        QVERIFY(repository.add(Entry::create(QStringLiteral("antes"))));
+        QVERIFY(repository.add(Entry::create(QStringLiteral("antes"), kFixedToday)));
         Entry changed = repository.allEntries().first();
         changed.text = QStringLiteral("depois");
         QVERIFY(repository.update(changed));
@@ -770,7 +770,7 @@ private slots:
         const QString path = directory.filePath(QStringLiteral("undo-divergent.sqlite"));
         EntryRepository first(path);
         QVERIFY2(first.isOpen(), qPrintable(first.errorString()));
-        QVERIFY(first.add(Entry::create(QStringLiteral("original"))));
+        QVERIFY(first.add(Entry::create(QStringLiteral("original"), kFixedToday)));
         EntryRepository second(path);
         QVERIFY2(second.isOpen(), qPrintable(second.errorString()));
         Entry firstEdit = first.allEntries().first();
@@ -786,7 +786,7 @@ private slots:
 
     void preservesInternalWhitespace()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("texto   com   espaços"));
+        const auto parsed = EntryParser::parse(QStringLiteral("texto   com   espaços"), kFixedToday);
         QCOMPARE(parsed.entry.text, QStringLiteral("texto   com   espaços"));
     }
 
@@ -794,7 +794,7 @@ private slots:
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("completed.sqlite")));
-        Entry entry = Entry::create(QStringLiteral("tarefa concluída"));
+        Entry entry = Entry::create(QStringLiteral("tarefa concluída"), kFixedToday);
         entry.createdLocalDate = kFixedToday;
         entry.kind = EntryKind::Task;
         QVERIFY(repository.add(entry));
@@ -808,7 +808,7 @@ private slots:
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("discarded-view.sqlite")));
-        Entry entry = Entry::create(QStringLiteral("consulta descartada"));
+        Entry entry = Entry::create(QStringLiteral("consulta descartada"), kFixedToday);
         entry.createdLocalDate = kFixedToday;
         QVERIFY(repository.add(entry));
         QVERIFY(repository.setStatus(entry.id, EntryStatus::Discarded));
@@ -822,7 +822,7 @@ private slots:
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("discard.sqlite")));
-        Entry entry = Entry::create(QStringLiteral("descartar e restaurar"));
+        Entry entry = Entry::create(QStringLiteral("descartar e restaurar"), kFixedToday);
         entry.createdLocalDate = kFixedToday;
         QVERIFY(repository.add(entry));
         QVERIFY(repository.setStatus(entry.id, EntryStatus::Discarded));
@@ -836,10 +836,10 @@ private slots:
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("entry-by-id.sqlite")));
-        Entry first = Entry::create(QStringLiteral("primeiro"));
+        Entry first = Entry::create(QStringLiteral("primeiro"), kFixedToday);
         first.createdLocalDate = kFixedToday;
         QVERIFY(repository.add(first));
-        Entry second = Entry::create(QStringLiteral("segundo"));
+        Entry second = Entry::create(QStringLiteral("segundo"), kFixedToday);
         second.createdLocalDate = kFixedToday;
         QVERIFY(repository.add(second));
 
@@ -856,13 +856,13 @@ private slots:
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("twenty.sqlite")));
         for (int i = 0; i < 20; ++i)
-            QVERIFY(repository.add(Entry::create(QStringLiteral("linha %1").arg(i + 1))));
+            QVERIFY(repository.add(Entry::create(QStringLiteral("linha %1").arg(i + 1), kFixedToday)));
         QCOMPARE(repository.allEntries().size(), 20);
     }
 
     void parsesTaskAndCollection()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("+ * comprar cabo #radio"));
+        const auto parsed = EntryParser::parse(QStringLiteral("+ * comprar cabo #radio"), kFixedToday);
         QCOMPARE(parsed.entry.kind, EntryKind::Task);
         QVERIFY(parsed.entry.priority);
         QCOMPARE(parsed.entry.collection, QStringLiteral("radio"));
@@ -871,7 +871,7 @@ private slots:
 
     void parsesCompletedStatus()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("X + * revisar antena"));
+        const auto parsed = EntryParser::parse(QStringLiteral("X + * revisar antena"), kFixedToday);
         QCOMPARE(parsed.entry.kind, EntryKind::Task);
         QCOMPARE(parsed.entry.status, EntryStatus::Done);
         QVERIFY(parsed.entry.priority);
@@ -880,14 +880,14 @@ private slots:
 
     void conflictingTypesRemainLiteral()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("+ comprar = cabo"));
+        const auto parsed = EntryParser::parse(QStringLiteral("+ comprar = cabo"), kFixedToday);
         QCOMPARE(parsed.entry.kind, EntryKind::Common);
         QCOMPARE(parsed.entry.text, QStringLiteral("+ comprar = cabo"));
     }
 
     void multipleDestinationsRemainLiteral()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("revisar >2027-02 >2027-03"));
+        const auto parsed = EntryParser::parse(QStringLiteral("revisar >2027-02 >2027-03"), kFixedToday);
         QVERIFY(parsed.entry.scheduledDate.isEmpty());
         QVERIFY(parsed.entry.scheduledMonth.isEmpty());
         QCOMPARE(parsed.entry.text, QStringLiteral("revisar >2027-02 >2027-03"));
@@ -895,21 +895,21 @@ private slots:
 
     void parsesExactSchedule()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("+ revisar antena >2027-02-15"));
+        const auto parsed = EntryParser::parse(QStringLiteral("+ revisar antena >2027-02-15"), kFixedToday);
         QCOMPARE(parsed.entry.scheduledDate, QStringLiteral("2027-02-15"));
         QVERIFY(parsed.entry.scheduledMonth.isEmpty());
     }
 
     void parsesMonthSchedule()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("evento >2027-02"));
+        const auto parsed = EntryParser::parse(QStringLiteral("evento >2027-02"), kFixedToday);
         QCOMPARE(parsed.entry.scheduledMonth, QStringLiteral("2027-02"));
         QVERIFY(parsed.entry.scheduledDate.isEmpty());
     }
 
     void invalidDestinationDoesNotLoseText()
     {
-        const auto parsed = EntryParser::parse(QStringLiteral("anotar >2027-99"));
+        const auto parsed = EntryParser::parse(QStringLiteral("anotar >2027-99"), kFixedToday);
         QCOMPARE(parsed.entry.text, QStringLiteral("anotar >2027-99"));
     }
 
@@ -918,11 +918,11 @@ private slots:
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString path = directory.filePath(QStringLiteral("test.sqlite"));
-        const QString id = Entry::create(QStringLiteral("linha persistida")).id;
+        const QString id = Entry::create(QStringLiteral("linha persistida"), kFixedToday).id;
         {
             EntryRepository repository(path);
             QVERIFY2(repository.isOpen(), qPrintable(repository.errorString()));
-            Entry entry = Entry::create(QStringLiteral("linha persistida"));
+            Entry entry = Entry::create(QStringLiteral("linha persistida"), kFixedToday);
             entry.id = id;
             QVERIFY2(repository.add(entry), qPrintable(repository.errorString()));
             QCOMPARE(repository.allEntries().size(), 1);
@@ -942,14 +942,14 @@ private slots:
         EntryRepository repository(directory.filePath(QStringLiteral("overdue.sqlite")));
         QVERIFY(repository.isOpen());
 
-        Entry overdue = Entry::create(QStringLiteral("tarefa vencida"));
+        Entry overdue = Entry::create(QStringLiteral("tarefa vencida"), kFixedToday);
         overdue.createdLocalDate = kFixedToday;
         overdue.kind = EntryKind::Task;
         QVERIFY(repository.add(overdue));
         const QString yesterday = kFixedToday.addDays(-1).toString(Qt::ISODate);
         QVERIFY(repository.schedule(overdue.id, yesterday, QString()));
 
-        Entry ordinary = Entry::create(QStringLiteral("linha comum"));
+        Entry ordinary = Entry::create(QStringLiteral("linha comum"), kFixedToday);
         ordinary.createdLocalDate = kFixedToday;
         QVERIFY(repository.add(ordinary));
         QVERIFY(repository.schedule(ordinary.id, yesterday, QString()));
@@ -973,7 +973,7 @@ private slots:
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("undo.sqlite")));
         QVERIFY(repository.isOpen());
-        Entry entry = Entry::create(QStringLiteral("original"));
+        Entry entry = Entry::create(QStringLiteral("original"), kFixedToday);
         QVERIFY(repository.add(entry));
 
         Entry edited = repository.allEntries().first();
@@ -995,7 +995,7 @@ private slots:
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("schedule.sqlite")));
         QVERIFY(repository.isOpen());
-        Entry entry = Entry::create(QStringLiteral("migrar registro"));
+        Entry entry = Entry::create(QStringLiteral("migrar registro"), kFixedToday);
         entry.kind = EntryKind::Task;
         QVERIFY(repository.add(entry));
         QVERIFY(repository.schedule(entry.id, QStringLiteral("2027-02-15"), QString()));
@@ -1015,7 +1015,7 @@ private slots:
         {
             EntryRepository source(sourcePath);
             QVERIFY(source.isOpen());
-            Entry entry = Entry::create(QStringLiteral("+ tarefa #radio >2027-02"));
+            Entry entry = Entry::create(QStringLiteral("+ tarefa #radio >2027-02"), kFixedToday);
             entry.kind = EntryKind::Task;
             entry.priority = true;
             entry.collection = QStringLiteral("radio");
@@ -1052,7 +1052,7 @@ private slots:
             EntryRepository source(sourcePath);
             QVERIFY(source.isOpen());
 
-            Entry first = Entry::create(QStringLiteral("texto inicial\n# History\ntexto intermediário\n# Entries\ntexto final"));
+            Entry first = Entry::create(QStringLiteral("texto inicial\n# History\ntexto intermediário\n# Entries\ntexto final"), kFixedToday);
             first.kind = EntryKind::Task;
             first.priority = true;
             first.inspiration = true;
@@ -1064,14 +1064,14 @@ private slots:
             QVERIFY(source.add(first));
             QVERIFY(source.setStatus(first.id, EntryStatus::Done));
 
-            Entry second = Entry::create(QStringLiteral("nota sem agendamento"));
+            Entry second = Entry::create(QStringLiteral("nota sem agendamento"), kFixedToday);
             second.kind = EntryKind::Note;
             second.collection = QStringLiteral("Linux");
             second.scheduledMonth = QStringLiteral("2028-06");
             second.inspiration = true;
             QVERIFY(source.add(second));
 
-            Entry third = Entry::create(QStringLiteral("evento descartado"));
+            Entry third = Entry::create(QStringLiteral("evento descartado"), kFixedToday);
             third.kind = EntryKind::Event;
             third.status = EntryStatus::Discarded;
             third.priority = true;
@@ -1134,7 +1134,7 @@ private slots:
         const QString markdownPath = directory.filePath(QStringLiteral("broken.md"));
         {
             EntryRepository source(sourcePath);
-            QVERIFY(source.add(Entry::create(QStringLiteral("registro válido"))));
+            QVERIFY(source.add(Entry::create(QStringLiteral("registro válido"), kFixedToday)));
             QVERIFY(source.exportMarkdown(markdownPath));
         }
 
@@ -1156,7 +1156,7 @@ private slots:
         backup.close();
 
         EntryRepository target(targetPath);
-        QVERIFY(target.add(Entry::create(QStringLiteral("não pode ser removido"))));
+        QVERIFY(target.add(Entry::create(QStringLiteral("não pode ser removido"), kFixedToday)));
         const int previousHistoryCount = target.historyCount();
         QVERIFY(!target.importMarkdown(markdownPath));
         QVERIFY(!target.errorString().isEmpty());
@@ -1179,7 +1179,7 @@ private slots:
 
         EntryRepository repository(databasePath);
         QVERIFY(repository.isOpen());
-        QVERIFY(repository.add(Entry::create(QStringLiteral("registro que seria exportado"))));
+        QVERIFY(repository.add(Entry::create(QStringLiteral("registro que seria exportado"), kFixedToday)));
 
         const QString connectionName = QStringLiteral("rabiska-test-drop-history");
         {
@@ -1216,7 +1216,7 @@ private slots:
 
         EntryRepository repository(databasePath);
         QVERIFY(repository.isOpen());
-        QVERIFY(repository.add(Entry::create(QStringLiteral("registro para exportar"))));
+        QVERIFY(repository.add(Entry::create(QStringLiteral("registro para exportar"), kFixedToday)));
 
         const QFile::Permissions originalPermissions = QFile::permissions(directory.path());
         const QFile::Permissions readOnlyPermissions = originalPermissions
@@ -1251,7 +1251,7 @@ private slots:
         const QString databasePath = directory.filePath(QStringLiteral("protected.sqlite"));
         EntryRepository repository(databasePath);
         QVERIFY(repository.isOpen());
-        QVERIFY(repository.add(Entry::create(QStringLiteral("banco protegido"))));
+        QVERIFY(repository.add(Entry::create(QStringLiteral("banco protegido"), kFixedToday)));
 
         QVERIFY(!repository.exportMarkdown(databasePath));
         QVERIFY(!repository.errorString().isEmpty());
@@ -1267,15 +1267,15 @@ private slots:
         const QString markdownPath = directory.filePath(QStringLiteral("order.md"));
         {
             EntryRepository source(sourcePath);
-            Entry first = Entry::create(QStringLiteral("primeira"));
-            Entry second = Entry::create(QStringLiteral("segunda"));
+            Entry first = Entry::create(QStringLiteral("primeira"), kFixedToday);
+            Entry second = Entry::create(QStringLiteral("segunda"), kFixedToday);
             QVERIFY(source.add(first));
             QVERIFY(source.add(second));
             QVERIFY(source.exportMarkdown(markdownPath));
         }
         {
             EntryRepository target(targetPath);
-            Entry existing = Entry::create(QStringLiteral("já existente"));
+            Entry existing = Entry::create(QStringLiteral("já existente"), kFixedToday);
             QVERIFY(target.add(existing));
             QVERIFY(target.importMarkdown(markdownPath));
             QCOMPARE(target.allEntries().size(), 3);
@@ -1300,7 +1300,7 @@ private slots:
         const QString markdownPath = directory.filePath(QStringLiteral("version.md"));
         {
             EntryRepository source(sourcePath);
-            QVERIFY(source.add(Entry::create(QStringLiteral("backup"))));
+            QVERIFY(source.add(Entry::create(QStringLiteral("backup"), kFixedToday)));
             QVERIFY(source.exportMarkdown(markdownPath));
         }
         QFile file(markdownPath);
@@ -1313,7 +1313,7 @@ private slots:
         file.close();
 
         EntryRepository target(targetPath);
-        QVERIFY(target.add(Entry::create(QStringLiteral("preservar"))));
+        QVERIFY(target.add(Entry::create(QStringLiteral("preservar"), kFixedToday)));
         const int beforeCount = target.historyCount();
         QVERIFY(!target.importMarkdown(markdownPath));
         QCOMPARE(target.allEntries().size(), 1);
@@ -1330,14 +1330,14 @@ private slots:
         QString sharedId;
         {
             EntryRepository source(sourcePath);
-            Entry entry = Entry::create(QStringLiteral("versao original"));
+            Entry entry = Entry::create(QStringLiteral("versao original"), kFixedToday);
             sharedId = entry.id;
             QVERIFY(source.add(entry));
             QVERIFY(source.exportMarkdown(markdownPath));
         }
         {
             EntryRepository target(targetPath);
-            Entry conflict = Entry::create(QStringLiteral("versao diferente"));
+            Entry conflict = Entry::create(QStringLiteral("versao diferente"), kFixedToday);
             conflict.id = sharedId;
             QVERIFY(target.add(conflict));
             QCOMPARE(target.allEntries().size(), 1);
@@ -1356,7 +1356,7 @@ private slots:
         EntryRepository exporter(databasePath);
         QVERIFY2(exporter.isOpen(), qPrintable(exporter.errorString()));
         for (int i = 0; i < 20; ++i)
-            QVERIFY(exporter.add(Entry::create(QStringLiteral("inicial %1").arg(i))));
+            QVERIFY(exporter.add(Entry::create(QStringLiteral("inicial %1").arg(i), kFixedToday)));
 
         std::atomic<bool> writerReady{false};
         std::atomic<bool> startWriter{false};
@@ -1374,7 +1374,7 @@ private slots:
             while (!startWriter.load())
                 std::this_thread::yield();
             for (int i = 0; i < 100; ++i) {
-                if (!writerRepository.add(Entry::create(QStringLiteral("concorrente %1").arg(i))))
+                if (!writerRepository.add(Entry::create(QStringLiteral("concorrente %1").arg(i), kFixedToday)))
                     writerFailures.fetch_add(1);
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
             }
@@ -1416,11 +1416,11 @@ private slots:
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("monthly.sqlite")));
-        Entry local = Entry::create(QStringLiteral("capturado neste mês"));
+        Entry local = Entry::create(QStringLiteral("capturado neste mês"), kFixedToday);
         local.createdLocalDate = kFixedToday;
         QVERIFY(repository.add(local));
 
-        Entry moved = Entry::create(QStringLiteral("destinado a outro mês"));
+        Entry moved = Entry::create(QStringLiteral("destinado a outro mês"), kFixedToday);
         moved.createdLocalDate = kFixedToday;
         const QString targetMonth = kFixedToday.addMonths(2).toString(QStringLiteral("yyyy-MM"));
         moved.scheduledMonth = targetMonth;
@@ -1440,7 +1440,7 @@ private slots:
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("month-only-calendar.sqlite")));
-        Entry entry = Entry::create(QStringLiteral("sem dia definido"));
+        Entry entry = Entry::create(QStringLiteral("sem dia definido"), kFixedToday);
         entry.createdLocalDate = kFixedToday;
         entry.scheduledMonth = kFixedToday.toString(QStringLiteral("yyyy-MM"));
         QVERIFY(repository.add(entry));
@@ -1459,12 +1459,12 @@ private slots:
         EntryRepository repository(directory.filePath(QStringLiteral("future.sqlite")));
         const QDate today(2027, 1, 15);
 
-        Entry tomorrow = Entry::create(QStringLiteral("amanhã no mesmo mês"));
+        Entry tomorrow = Entry::create(QStringLiteral("amanhã no mesmo mês"), kFixedToday);
         tomorrow.createdLocalDate = today;
         tomorrow.scheduledDate = today.addDays(1).toString(Qt::ISODate);
         QVERIFY(repository.add(tomorrow));
 
-        Entry nextMonth = Entry::create(QStringLiteral("mês seguinte"));
+        Entry nextMonth = Entry::create(QStringLiteral("mês seguinte"), kFixedToday);
         nextMonth.createdLocalDate = today;
         nextMonth.scheduledMonth = today.addMonths(1).toString(QStringLiteral("yyyy-MM"));
         QVERIFY(repository.add(nextMonth));
@@ -1526,7 +1526,7 @@ private slots:
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("index.sqlite")));
-        Entry entry = Entry::create(QStringLiteral("antena"));
+        Entry entry = Entry::create(QStringLiteral("antena"), kFixedToday);
         entry.createdLocalDate = kFixedToday;
         entry.collection = QStringLiteral("radio");
         QVERIFY(repository.add(entry));
@@ -1550,12 +1550,12 @@ private slots:
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("search.sqlite")));
-        Entry textMatch = Entry::create(QStringLiteral("configurar antena"));
+        Entry textMatch = Entry::create(QStringLiteral("configurar antena"), kFixedToday);
         QVERIFY(repository.add(textMatch));
-        Entry collectionMatch = Entry::create(QStringLiteral("anotar leitura"));
+        Entry collectionMatch = Entry::create(QStringLiteral("anotar leitura"), kFixedToday);
         collectionMatch.collection = QStringLiteral("Radio");
         QVERIFY(repository.add(collectionMatch));
-        Entry discarded = Entry::create(QStringLiteral("antena descartada"));
+        Entry discarded = Entry::create(QStringLiteral("antena descartada"), kFixedToday);
         QVERIFY(repository.add(discarded));
         QVERIFY(repository.setStatus(discarded.id, EntryStatus::Discarded));
 
@@ -1572,10 +1572,10 @@ private slots:
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("collection.sqlite")));
-        Entry first = Entry::create(QStringLiteral("primeira"));
+        Entry first = Entry::create(QStringLiteral("primeira"), kFixedToday);
         first.collection = QStringLiteral("Radio");
         QVERIFY(repository.add(first));
-        Entry second = Entry::create(QStringLiteral("segunda"));
+        Entry second = Entry::create(QStringLiteral("segunda"), kFixedToday);
         second.collection = QStringLiteral("Radioamador");
         QVERIFY(repository.add(second));
 
@@ -1589,10 +1589,10 @@ private slots:
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("index-case.sqlite")));
-        Entry upper = Entry::create(QStringLiteral("primeira"));
+        Entry upper = Entry::create(QStringLiteral("primeira"), kFixedToday);
         upper.collection = QStringLiteral("Radio");
         QVERIFY(repository.add(upper));
-        Entry lower = Entry::create(QStringLiteral("segunda"));
+        Entry lower = Entry::create(QStringLiteral("segunda"), kFixedToday);
         lower.collection = QStringLiteral("radio");
         QVERIFY(repository.add(lower));
 
@@ -1612,7 +1612,7 @@ private slots:
     {
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("migration-ghost.sqlite")));
-        Entry entry = Entry::create(QStringLiteral("registro migrado"));
+        Entry entry = Entry::create(QStringLiteral("registro migrado"), kFixedToday);
         const QString id = entry.id;
         const QDate origin = entry.createdLocalDate;
         QVERIFY(repository.add(entry));
@@ -1782,7 +1782,7 @@ private slots:
         // Baseline for the former controller flow: parse, persist and read the visible list.
         QElapsedTimer oldCaptureTimer;
         oldCaptureTimer.start();
-        ParsedEntry oldCapture = EntryParser::parse(QStringLiteral("captura anterior #radio"));
+        ParsedEntry oldCapture = EntryParser::parse(QStringLiteral("captura anterior #radio"), kFixedToday);
         oldCapture.entry.createdLocalDate = today;
         QVERIFY(seedRepository.add(oldCapture.entry));
         seedRepository.entriesForDate(today);
@@ -1871,11 +1871,11 @@ private slots:
         EntryRepository repository(directory.filePath(QStringLiteral("future-order.sqlite")));
         const QDate today(2027, 3, 15);
         const QDate base = today.addMonths(2);
-        Entry later = Entry::create(QStringLiteral("mais tarde"));
+        Entry later = Entry::create(QStringLiteral("mais tarde"), kFixedToday);
         later.createdLocalDate = today;
         later.scheduledDate = base.addDays(18).toString(Qt::ISODate);
         QVERIFY(repository.add(later));
-        Entry earlier = Entry::create(QStringLiteral("mais cedo"));
+        Entry earlier = Entry::create(QStringLiteral("mais cedo"), kFixedToday);
         earlier.createdLocalDate = today;
         earlier.scheduledDate = base.addDays(3).toString(Qt::ISODate);
         QVERIFY(repository.add(earlier));
@@ -1891,11 +1891,11 @@ private slots:
         QTemporaryDir directory;
         EntryRepository repository(directory.filePath(QStringLiteral("monthly-order.sqlite")));
         const QDate monthStart(2027, 4, 1);
-        Entry later = Entry::create(QStringLiteral("mais tarde"));
+        Entry later = Entry::create(QStringLiteral("mais tarde"), kFixedToday);
         later.createdLocalDate = QDate(2027, 3, 15);
         later.scheduledDate = monthStart.addDays(19).toString(Qt::ISODate);
         QVERIFY(repository.add(later));
-        Entry earlier = Entry::create(QStringLiteral("mais cedo"));
+        Entry earlier = Entry::create(QStringLiteral("mais cedo"), kFixedToday);
         earlier.createdLocalDate = QDate(2027, 3, 15);
         earlier.scheduledDate = monthStart.addDays(4).toString(Qt::ISODate);
         QVERIFY(repository.add(earlier));

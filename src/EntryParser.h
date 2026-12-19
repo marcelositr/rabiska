@@ -9,5 +9,5 @@ struct ParsedEntry {
 
 class EntryParser final {
 public:
-    static ParsedEntry parse(const QString &line);
+    static ParsedEntry parse(const QString &line, const QDate &createdLocalDate);
 };

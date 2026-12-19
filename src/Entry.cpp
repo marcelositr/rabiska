@@ -2,11 +2,6 @@
 
 #include <QDateTime>
 
-Entry Entry::create(const QString &content)
-{
-    return create(content, QDate::currentDate());
-}
-
 Entry Entry::create(const QString &content, const QDate &createdLocalDate)
 {
     Entry entry;
