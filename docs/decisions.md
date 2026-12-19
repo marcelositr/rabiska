@@ -18,6 +18,11 @@ Este documento registra decisões de produto e implementação que continuam vá
 - Qt Test cobre regras e integração. A busca atual usa `QString::contains`, sem FTS5.
 - Sem ORM, gerenciador de estado externo ou dependência sem justificativa concreta.
 
+## Licenciamento
+
+- O projeto e os fontes são licenciados sob GPL-3.0-or-later; `LICENSE` contém o texto integral da GPLv3.
+- O arquivo AppStream declara `project_license` como GPL-3.0-or-later. O campo `metadata_license` permanece CC0-1.0 porque trata da licença dos metadados distribuídos pelos catálogos, não da licença do código do aplicativo.
+
 ## Dados e persistência
 
 - SQLite é a fonte da verdade operacional.
