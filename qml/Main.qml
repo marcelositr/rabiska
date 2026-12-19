@@ -870,7 +870,7 @@ ApplicationWindow {
                                 id: rowEditor
                                 objectName: "rowEditor"
                                 Component.onCompleted: {
-                                    if (visible)
+                                    if (modelData.is_ghost !== true)
                                         window.activeEntryEditor = rowEditor
                                 }
                                 onVisibleChanged: {

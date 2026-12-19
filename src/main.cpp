@@ -454,6 +454,12 @@ int main(int argc, char *argv[])
                     failSmoke(QStringLiteral("Esc alterou o agendamento apesar de cancelar."));
                     return;
                 }
+                controller.openCollection(QStringLiteral("ci-index"));
+                if (controller.view() != QStringLiteral("collection") || controller.entries().size() != 1
+                    || controller.entries().first().toMap().value(QStringLiteral("is_ghost")).toBool()) {
+                    failSmoke(QStringLiteral("não foi possível abrir a entrada real pela coleção no smoke."));
+                    return;
+                }
                 if (!controller.edit(smokeEntryId, QStringLiteral("CI smoke editada"))) {
                     failSmoke(QStringLiteral("não foi possível preparar o teste de Ctrl+Z na linha."));
                     return;
