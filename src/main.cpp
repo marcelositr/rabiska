@@ -228,58 +228,69 @@ int main(int argc, char *argv[])
             app.exit(2);
         };
 
-        auto findVisualItems = [&indexList](const QString &objectName) {
-            QList<QQuickItem *> matches;
+        auto indexDelegateAt = [&indexList](int index) -> QQuickItem * {
             if (!indexList)
-                return matches;
-            auto *contentItem = qobject_cast<QQuickItem *>(
-                indexList->property("contentItem").value<QObject *>());
-            if (!contentItem)
-                return matches;
-
-            QList<QQuickItem *> pending = contentItem->childItems();
-            while (!pending.isEmpty()) {
-                QQuickItem *item = pending.takeFirst();
-                if (!item)
-                    continue;
-                if (item->objectName() == objectName)
-                    matches.append(item);
-                const QList<QQuickItem *> children = item->childItems();
-                for (QQuickItem *child : children)
-                    pending.append(child);
+                return nullptr;
+            QQuickItem *delegate = nullptr;
+            if (!QMetaObject::invokeMethod(indexList, "itemAtIndex", Qt::DirectConnection,
+                                           Q_RETURN_ARG(QQuickItem *, delegate),
+                                           Q_ARG(int, index))) {
+                return nullptr;
             }
-            return matches;
+            return delegate;
         };
 
-        auto inspectIndexColumns = [&findVisualItems]() -> QString {
-            const auto countItems = findVisualItems(QStringLiteral("indexCountLabel"));
-            const auto slotItems = findVisualItems(QStringLiteral("indexFavoriteSlot"));
-            if (countItems.size() < 3 || slotItems.size() < 3) {
-                return QStringLiteral("WAIT: células de quantidade=%1, colunas de favorito=%2.")
-                    .arg(countItems.size()).arg(slotItems.size());
+        auto directVisualChild = [](QQuickItem *parent, const QString &objectName) -> QQuickItem * {
+            if (!parent)
+                return nullptr;
+            for (QQuickItem *child : parent->childItems()) {
+                if (child && child->objectName() == objectName)
+                    return child;
             }
+            return nullptr;
+        };
+
+        auto inspectIndexColumns = [&indexList, &indexDelegateAt, &directVisualChild]() -> QString {
+            if (!indexList)
+                return QStringLiteral("WAIT: lista do Índice ainda não está disponível.");
+            const int itemCount = indexList->property("count").toInt();
+            if (itemCount < 5)
+                return QStringLiteral("WAIT: linhas do Índice ainda não estão prontas.");
 
             bool firstRow = true;
             bool foundOneDigit = false;
             bool foundTwoDigits = false;
             qreal expectedCountX = 0;
             qreal expectedSlotX = 0;
-            for (QQuickItem *countItem : countItems) {
-                QQuickItem *rowLayout = countItem->parentItem();
-                if (!rowLayout)
-                    return QStringLiteral("WAIT: layout da linha ainda não foi criado.");
+            int dataRows = 0;
+            for (int i = 0; i < itemCount; ++i) {
+                QQuickItem *delegate = indexDelegateAt(i);
+                if (!delegate)
+                    return QStringLiteral("WAIT: delegate %1 ainda não foi criado.").arg(i);
+                const QVariantMap modelData = delegate->property("modelData").toMap();
+                if (modelData.value(QStringLiteral("type")).toString() == QStringLiteral("section"))
+                    continue;
+                ++dataRows;
 
-                QQuickItem *slotItem = nullptr;
-                for (QQuickItem *candidate : slotItems) {
-                    if (candidate->parentItem() == rowLayout) {
-                        slotItem = candidate;
-                        break;
-                    }
-                }
-                if (!slotItem)
-                    return QStringLiteral("WAIT: coluna de favorito ainda não está no mesmo layout.");
+                QQuickItem *rowLayout =
+                    directVisualChild(delegate, QStringLiteral("indexEntryRowLayout"));
+                QQuickItem *countItem =
+                    directVisualChild(rowLayout, QStringLiteral("indexCountLabel"));
+                QQuickItem *slotItem =
+                    directVisualChild(rowLayout, QStringLiteral("indexFavoriteSlot"));
+                if (!rowLayout || !countItem || !slotItem)
+                    return QStringLiteral("WAIT: elementos da linha %1 ainda não foram criados.").arg(i);
                 if (rowLayout->width() <= 0 || countItem->width() <= 0 || slotItem->width() <= 0)
-                    return QStringLiteral("WAIT: layout ainda não recebeu dimensões.");
+                    return QStringLiteral("WAIT: layout da linha %1 ainda não recebeu dimensões.").arg(i);
+
+                QQuickItem *favoriteButton =
+                    directVisualChild(slotItem, QStringLiteral("indexFavoriteButton"));
+                if (!favoriteButton)
+                    return QStringLiteral("WAIT: botão/coluna de favorito ainda não está pronto.");
+                const bool isCollection =
+                    modelData.value(QStringLiteral("type")).toString() == QStringLiteral("collection");
+                if (favoriteButton->property("visible").toBool() != isCollection)
+                    return QStringLiteral("o espaço de favorito não corresponde ao tipo da linha.");
 
                 bool countOk = false;
                 const int count = countItem->property("text").toString().toInt(&countOk);
@@ -305,15 +316,19 @@ int main(int argc, char *argv[])
                 foundOneDigit = foundOneDigit || count == 1;
                 foundTwoDigits = foundTwoDigits || (count >= 10 && count <= 99);
             }
-            if (!foundOneDigit || !foundTwoDigits) {
-                return QStringLiteral("WAIT: não há contagens de um e dois dígitos visíveis.");
-            }
+            if (dataRows < 3 || !foundOneDigit || !foundTwoDigits)
+                return QStringLiteral("WAIT: falta linha ou contagem de um/dois dígitos para comparar.");
             return QStringLiteral("OK");
         };
 
-        auto findIndexEntry = [&findVisualItems](const QString &name) -> QObject * {
-            const auto rows = findVisualItems(QStringLiteral("indexEntryDelegate"));
-            for (QQuickItem *row : rows) {
+        auto findIndexEntry = [&indexList, &indexDelegateAt](const QString &name) -> QQuickItem * {
+            if (!indexList)
+                return nullptr;
+            const int itemCount = indexList->property("count").toInt();
+            for (int i = 0; i < itemCount; ++i) {
+                QQuickItem *row = indexDelegateAt(i);
+                if (!row)
+                    continue;
                 const QVariantMap data = row->property("modelData").toMap();
                 if (data.value(QStringLiteral("type")).toString() == QStringLiteral("collection")
                     && data.value(QStringLiteral("name")).toString() == name) {
@@ -479,11 +494,12 @@ int main(int argc, char *argv[])
                 themeSettings.setMode(QStringLiteral("light"));
                 QCoreApplication::processEvents();
 
-                QObject *manyRow = findIndexEntry(QStringLiteral("ci-many"));
-                if (!manyRow)
-                    return;
-                QObject *nameButton = manyRow->findChild<QObject *>(QStringLiteral("indexNameButton"));
-                if (!nameButton
+                QQuickItem *manyRow = findIndexEntry(QStringLiteral("ci-many"));
+                QQuickItem *rowLayout =
+                    directVisualChild(manyRow, QStringLiteral("indexEntryRowLayout"));
+                QQuickItem *nameButton =
+                    directVisualChild(rowLayout, QStringLiteral("indexNameButton"));
+                if (!manyRow || !rowLayout || !nameButton
                     || !QMetaObject::invokeMethod(nameButton, "clicked", Qt::DirectConnection)) {
                     failSmoke(QStringLiteral("não foi possível acionar o nome da coleção no Índice."));
                     return;
@@ -502,12 +518,15 @@ int main(int argc, char *argv[])
                 if (controller.view() != QStringLiteral("index")
                     || !indexList->property("visible").toBool())
                     return;
-                QObject *manyRow = findIndexEntry(QStringLiteral("ci-many"));
-                if (!manyRow)
-                    return;
-                QObject *favoriteButton =
-                    manyRow->findChild<QObject *>(QStringLiteral("indexFavoriteButton"));
-                if (!favoriteButton || !favoriteButton->property("visible").toBool())
+                QQuickItem *manyRow = findIndexEntry(QStringLiteral("ci-many"));
+                QQuickItem *rowLayout =
+                    directVisualChild(manyRow, QStringLiteral("indexEntryRowLayout"));
+                QQuickItem *slotItem =
+                    directVisualChild(rowLayout, QStringLiteral("indexFavoriteSlot"));
+                QQuickItem *favoriteButton =
+                    directVisualChild(slotItem, QStringLiteral("indexFavoriteButton"));
+                if (!manyRow || !rowLayout || !slotItem || !favoriteButton
+                    || !favoriteButton->property("visible").toBool())
                     return;
                 if (!QMetaObject::invokeMethod(favoriteButton, "clicked", Qt::DirectConnection)) {
                     failSmoke(QStringLiteral("não foi possível acionar a estrela da coleção no Índice."));
