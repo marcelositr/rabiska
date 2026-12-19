@@ -6,21 +6,32 @@
 #include <QQmlContext>
 #include <QSettings>
 #include <QTimer>
+#include <QElapsedTimer>
+#include <QTemporaryDir>
+#include <QDir>
+#include <QFileInfo>
+#include <QMetaObject>
+#include <QStandardPaths>
 #include <QUrl>
 #include <cstdio>
+#include <memory>
 
 #include <QObject>
 #include <QString>
 
 namespace {
-bool smokeWarningSeen = false;
+bool smokeFailureSeen = false;
 
 void smokeMessageHandler(QtMsgType type, const QMessageLogContext &, const QString &message)
 {
-    if (type == QtWarningMsg)
-        smokeWarningSeen = true;
+    if (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg)
+        smokeFailureSeen = true;
+
+    const char *label = type == QtWarningMsg ? "WARNING"
+        : type == QtCriticalMsg ? "CRITICAL"
+        : type == QtFatalMsg ? "FATAL" : "QT";
     const QByteArray bytes = message.toLocal8Bit();
-    std::fprintf(stderr, "%s\n", bytes.constData());
+    std::fprintf(stderr, "Qt %s: %s\n", label, bytes.constData());
 }
 }
 
@@ -61,16 +72,59 @@ private:
 
 int main(int argc, char *argv[])
 {
-    QGuiApplication app(argc, argv);
-    const bool smokeMode = qEnvironmentVariableIsSet("RABISKA_CI_SMOKE");
-    if (smokeMode)
+    const bool smokeMode = qEnvironmentVariable("RABISKA_CI_SMOKE") == QStringLiteral("1");
+    std::unique_ptr<QTemporaryDir> smokeDirectory;
+
+    if (smokeMode) {
+        smokeDirectory = std::make_unique<QTemporaryDir>();
+        if (!smokeDirectory->isValid()) {
+            std::fprintf(stderr, "SMOKE FAILURE: não foi possível criar o diretório temporário.\n");
+            return 80;
+        }
+
+        const QString root = smokeDirectory->path();
+        const QStringList directories{
+            QStringLiteral("home"), QStringLiteral("data"),
+            QStringLiteral("config"), QStringLiteral("cache"),
+            QStringLiteral("database")
+        };
+        for (const QString &directory : directories) {
+            if (!QDir().mkpath(root + QLatin1Char('/') + directory)) {
+                std::fprintf(stderr, "SMOKE FAILURE: não foi possível criar diretório temporário.\n");
+                return 80;
+            }
+        }
+        qputenv("HOME", (root + QStringLiteral("/home")).toUtf8());
+        qputenv("XDG_DATA_HOME", (root + QStringLiteral("/data")).toUtf8());
+        qputenv("XDG_CONFIG_HOME", (root + QStringLiteral("/config")).toUtf8());
+        qputenv("XDG_CACHE_HOME", (root + QStringLiteral("/cache")).toUtf8());
         qInstallMessageHandler(smokeMessageHandler);
+    }
+
+    QGuiApplication app(argc, argv);
     QGuiApplication::setOrganizationName(QStringLiteral("Rabiska"));
     QGuiApplication::setApplicationName(QStringLiteral("Rabiska"));
 
+    if (smokeMode) {
+        const QString settingsPath = QSettings().fileName();
+        if (!settingsPath.startsWith(smokeDirectory->path() + QLatin1Char('/'))) {
+            std::fprintf(stderr, "SMOKE FAILURE: QSettings não está isolado no diretório temporário.\n");
+            return 81;
+        }
+    }
+
     ThemeSettings themeSettings;
     CollectionFavorites collectionFavorites;
-    CaptureController controller;
+    const QString databasePath = smokeMode
+        ? smokeDirectory->filePath(QStringLiteral("database/rabiska.sqlite"))
+        : QString();
+    CaptureController controller(nullptr, databasePath);
+    if (smokeMode && !controller.error().isEmpty()) {
+        std::fprintf(stderr, "SMOKE FAILURE: banco temporário não abriu: %s\n",
+                     controller.error().toLocal8Bit().constData());
+        return 82;
+    }
+
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("captureController"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("themeSettings"), &themeSettings);
@@ -84,16 +138,132 @@ int main(int argc, char *argv[])
 
     engine.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
 
+    QTimer smokePoller;
+    QElapsedTimer smokeElapsed;
     if (smokeMode) {
-        controller.capture(QStringLiteral("~ CI smoke #ci-index"));
-        controller.navigate(QStringLiteral("index"));
-        collectionFavorites.toggleFavorite(QStringLiteral("ci-index"));
-        QTimer::singleShot(150, [&collectionFavorites] {
-            collectionFavorites.toggleFavorite(QStringLiteral("ci-index"));
+        smokePoller.setInterval(20);
+        smokeElapsed.start();
+        int state = 0;
+        QObject *rootObject = nullptr;
+        QObject *captureField = nullptr;
+        QObject *indexList = nullptr;
+        QObject *scheduleDialog = nullptr;
+        QObject *todayButton = nullptr;
+        QObject *indexButton = nullptr;
+
+        auto failSmoke = [&app, &smokePoller](const QString &reason) {
+            std::fprintf(stderr, "SMOKE FAILURE: %s\n", reason.toLocal8Bit().constData());
+            smokePoller.stop();
+            app.exit(2);
+        };
+
+        QObject::connect(&smokePoller, &QTimer::timeout, &app, [&] {
+            if (smokeFailureSeen) {
+                failSmoke(QStringLiteral("Qt emitiu QtWarningMsg ou QtCriticalMsg."));
+                return;
+            }
+            if (smokeElapsed.elapsed() > 5000) {
+                failSmoke(QStringLiteral("timeout aguardando condição do smoke, etapa %1.").arg(state));
+                return;
+            }
+
+            if (!rootObject && !engine.rootObjects().isEmpty()) {
+                rootObject = engine.rootObjects().first();
+                captureField = rootObject->findChild<QObject *>(QStringLiteral("captureField"));
+                indexList = rootObject->findChild<QObject *>(QStringLiteral("indexList"));
+                scheduleDialog = rootObject->findChild<QObject *>(QStringLiteral("scheduleDialog"));
+                todayButton = rootObject->findChild<QObject *>(QStringLiteral("sidebar-daily"));
+                indexButton = rootObject->findChild<QObject *>(QStringLiteral("sidebar-index"));
+            }
+
+            switch (state) {
+            case 0:
+                if (!rootObject || !rootObject->property("visible").toBool())
+                    return;
+                if (!captureField || !captureField->property("visible").toBool()) {
+                    failSmoke(QStringLiteral("janela abriu, mas o campo de captura não foi encontrado/mostrado."));
+                    return;
+                }
+                if (!todayButton || !indexButton || !indexList || !scheduleDialog) {
+                    failSmoke(QStringLiteral("elementos de navegação, índice ou diálogo não foram criados."));
+                    return;
+                }
+                if (!QMetaObject::invokeMethod(todayButton, "clicked", Qt::DirectConnection)) {
+                    failSmoke(QStringLiteral("não foi possível acionar a navegação Hoje."));
+                    return;
+                }
+                if (!controller.capture(QStringLiteral("~ CI smoke #ci-index"))) {
+                    failSmoke(QStringLiteral("captura de teste falhou: ") + controller.error());
+                    return;
+                }
+                if (controller.entries().isEmpty() || !QFileInfo::exists(databasePath)) {
+                    failSmoke(QStringLiteral("captura não apareceu no repositório temporário."));
+                    return;
+                }
+                state = 1;
+                return;
+
+            case 1:
+                if (controller.view() != QStringLiteral("daily"))
+                    return;
+                if (!QMetaObject::invokeMethod(indexButton, "clicked", Qt::DirectConnection)) {
+                    failSmoke(QStringLiteral("não foi possível acionar a navegação Índice."));
+                    return;
+                }
+                state = 2;
+                return;
+
+            case 2: {
+                const auto sections = rootObject->findChildren<QObject *>(
+                    QStringLiteral("indexSectionLabel"), Qt::FindChildrenRecursively);
+                if (controller.view() != QStringLiteral("index")
+                    || !indexList->property("visible").toBool()
+                    || indexList->property("count").toInt() < 4
+                    || sections.size() < 2)
+                    return;
+                if (!QMetaObject::invokeMethod(todayButton, "clicked", Qt::DirectConnection)) {
+                    failSmoke(QStringLiteral("não foi possível retornar à navegação Hoje."));
+                    return;
+                }
+                state = 3;
+                return;
+            }
+
+            case 3:
+                if (controller.view() != QStringLiteral("daily"))
+                    return;
+                if (!QMetaObject::invokeMethod(scheduleDialog, "open", Qt::DirectConnection)) {
+                    failSmoke(QStringLiteral("não foi possível abrir o diálogo de agendamento."));
+                    return;
+                }
+                state = 4;
+                return;
+
+            case 4:
+                if (!scheduleDialog->property("visible").toBool())
+                    return;
+                if (!QMetaObject::invokeMethod(scheduleDialog, "close", Qt::DirectConnection)) {
+                    failSmoke(QStringLiteral("não foi possível fechar o diálogo de agendamento."));
+                    return;
+                }
+                state = 5;
+                return;
+
+            case 5:
+                if (scheduleDialog->property("visible").toBool())
+                    return;
+                if (smokeFailureSeen) {
+                    failSmoke(QStringLiteral("Qt emitiu warning/critical durante a navegação."));
+                    return;
+                }
+                std::fprintf(stderr,
+                    "SMOKE PASSOU: janela, captura, Hoje, Índice com seções renderizadas e diálogo.\n");
+                smokePoller.stop();
+                app.exit(0);
+                return;
+            }
         });
-        QTimer::singleShot(400, [&app] {
-            app.exit(smokeWarningSeen ? 2 : 0);
-        });
+        smokePoller.start();
     }
 
     return app.exec();
