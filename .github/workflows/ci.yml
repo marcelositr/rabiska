@@ -1,5 +1,5 @@
 name: CI
-# Every pushed commit and pull request runs the complete validation pipeline.
+# Every branch push and pull request runs build, tests and rendered QML smoke checks.
 
 on:
   push:
