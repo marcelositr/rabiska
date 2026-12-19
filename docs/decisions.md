@@ -65,3 +65,5 @@ Decisões fechadas antes da implementação da Fatia 1.
 - Escritas usam BEGIN IMMEDIATE. Em SQLITE_BUSY/SQLITE_LOCKED, há no máximo três tentativas, com pausas de 100 ms e 250 ms entre elas; o esgotamento retorna erro, sem transação parcial.
 - add calcula MAX(sort_order)+1 dentro da transação imediata. Edições com versão updated_at obsoleta são recusadas para impedir lost update. setStatus e schedule leem o estado atual já dentro da mesma transação.
 - undo valida before_json e after_json, exige que o registro atual corresponda ao snapshot after e só remove a ação da pilha depois do commit. Divergência ou falha preserva a ação na pilha.
+
+- O toggle de conclusão também lê o status atual dentro de `BEGIN IMMEDIATE`; duas instâncias alternando a mesma entrada aplicam transições sequenciais, sem decidir o novo estado a partir de uma leitura externa obsoleta.

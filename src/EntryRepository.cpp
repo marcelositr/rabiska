@@ -723,6 +723,38 @@ bool EntryRepository::update(const Entry &entry, const QString &action)
     return true;
 }
 
+bool EntryRepository::toggleCompletion(const QString &id)
+{
+    m_error.clear();
+    if (!beginImmediate())
+        return false;
+
+    Entry before;
+    if (!readEntryById(id, &before)) {
+        m_error = QStringLiteral("Registro %1 não encontrado ou não pôde ser lido.").arg(id);
+        rollbackImmediate();
+        return false;
+    }
+
+    Entry updated = before;
+    updated.status = before.status == EntryStatus::Done
+        ? EntryStatus::Open : EntryStatus::Done;
+    const QString action = updated.status == EntryStatus::Done
+        ? QStringLiteral("completed") : QStringLiteral("reopened");
+    if (!updateLocked(before, updated, action)) {
+        rollbackImmediate();
+        return false;
+    }
+
+    const QString historyId = m_lastHistoryId;
+    if (!commitImmediate()) {
+        rollbackImmediate();
+        return false;
+    }
+    m_undoStack.append(historyId);
+    return true;
+}
+
 bool EntryRepository::setStatus(const QString &id, EntryStatus status)
 {
     m_error.clear();

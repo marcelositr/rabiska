@@ -642,6 +642,26 @@ private slots:
         QCOMPARE(verify.historyCount(), 24);
     }
 
+    void completionToggleReadsAndWritesAtomicallyAcrossInstances()
+    {
+        QTemporaryDir directory;
+        const QString path = directory.filePath(QStringLiteral("completion-toggle.sqlite"));
+        EntryRepository first(path);
+        QVERIFY2(first.isOpen(), qPrintable(first.errorString()));
+        Entry entry = Entry::create(QStringLiteral("alternar conclusão"));
+        QVERIFY(first.add(entry));
+
+        EntryRepository second(path);
+        QVERIFY2(second.isOpen(), qPrintable(second.errorString()));
+
+        QVERIFY2(first.toggleCompletion(entry.id), qPrintable(first.errorString()));
+        QVERIFY2(second.toggleCompletion(entry.id), qPrintable(second.errorString()));
+        QCOMPARE(first.allEntries().first().status, EntryStatus::Open);
+        QCOMPARE(first.historyCount(), 3);
+        QVERIFY(first.undo());
+        QCOMPARE(first.allEntries().first().status, EntryStatus::Done);
+    }
+
     void concurrentStaleEditIsRejectedAndHistoryBeforeIsCoherent()
     {
         QTemporaryDir directory;

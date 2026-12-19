@@ -18,6 +18,7 @@ public:
     bool add(const Entry &entry);
     bool update(const Entry &entry, const QString &action = QStringLiteral("edited"));
     bool setStatus(const QString &id, EntryStatus status);
+    bool toggleCompletion(const QString &id);
     bool schedule(const QString &id, const QString &date, const QString &month);
     bool undo();
     QVariantList entriesForDate(const QDate &date, bool includeDiscarded = false) const;

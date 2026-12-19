@@ -203,16 +203,12 @@ bool CaptureController::edit(const QString &id, const QString &text)
 
 bool CaptureController::complete(const QString &id)
 {
-    for (const Entry &entry : m_repository.allEntries()) {
-        if (entry.id == id) {
-            const EntryStatus status = entry.status == EntryStatus::Done ? EntryStatus::Open : EntryStatus::Done;
-            const bool ok = m_repository.setStatus(id, status);
-            if (ok) { setError(QString()); emit entriesChanged(); }
-            else setError(m_repository.errorString().isEmpty() ? QStringLiteral("Não foi possível concluir o registro.") : m_repository.errorString());
-            return ok;
-        }
-    }
-    return false;
+    const bool ok = m_repository.toggleCompletion(id);
+    if (ok) { setError(QString()); emit entriesChanged(); }
+    else setError(m_repository.errorString().isEmpty()
+        ? QStringLiteral("Não foi possível concluir o registro.")
+        : m_repository.errorString());
+    return ok;
 }
 
 bool CaptureController::discard(const QString &id)
