@@ -535,12 +535,15 @@ ApplicationWindow {
 
                             ToolButton {
                                 Layout.fillWidth: true
-                                text: (modelData.type === "month" ? "▦ " : "#") + modelData.name
+                                text: modelData.type === "month"
+                                      ? "▦ " + String(modelData.name || "")
+                                      : modelData.type === "collection"
+                                        ? "#" + String(modelData.name || "") : ""
                                 onClicked: {
                                     if (modelData.type === "month")
-                                        captureController.openMonth(modelData.name)
-                                    else
-                                        captureController.openCollection(modelData.name)
+                                        captureController.openMonth(String(modelData.name || ""))
+                                    else if (modelData.type === "collection")
+                                        captureController.openCollection(String(modelData.name || ""))
                                 }
                                 palette.buttonText: theme.ink
                                 background: Item {}
@@ -554,6 +557,7 @@ ApplicationWindow {
 
                             ToolButton {
                                 visible: modelData.type === "collection"
+                                enabled: modelData.type === "collection" && String(modelData.name || "").length > 0
                                 Layout.preferredWidth: 28
                                 Layout.preferredHeight: theme.indexRowHeight
                                 text: collectionFavorites.isFavorite(String(modelData.name || "")) ? "★" : "☆"
@@ -567,11 +571,14 @@ ApplicationWindow {
                                     horizontalAlignment: Text.AlignHCenter
                                     verticalAlignment: Text.AlignVCenter
                                 }
-                                onClicked: collectionFavorites.toggleFavorite(modelData.name)
+                                onClicked: {
+                                    if (modelData.type === "collection" && String(modelData.name || "").length > 0)
+                                        collectionFavorites.toggleFavorite(String(modelData.name))
+                                }
                             }
 
                             Label {
-                                text: modelData.count
+                                text: String(modelData.count || "")
                                 color: theme.secondaryInk
                                 font.family: "monospace"
                                 font.pixelSize: theme.metadataSize
