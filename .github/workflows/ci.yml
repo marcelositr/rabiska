@@ -1,5 +1,5 @@
 name: CI
-# Keep visual-polish branches covered by the full build, test and QML smoke checks.
+# Keep all active review branches covered by the full build, test and QML smoke checks.
 
 on:
   push:
