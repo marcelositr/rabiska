@@ -46,7 +46,8 @@ QVariantList CollectionFavorites::indexRows(const QVariant &source) const
     QVariantList collections;
     QVariantList months;
     for (const QVariant &value : items) {
-        const QVariantMap item = value.toMap();
+        QVariantMap item = value.toMap();
+        item.insert(QStringLiteral("title"), QString());
         if (item.value(QStringLiteral("type")).toString() == QStringLiteral("collection"))
             collections.append(item);
         else if (item.value(QStringLiteral("type")).toString() == QStringLiteral("month"))
