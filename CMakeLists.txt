@@ -20,7 +20,7 @@ qt_add_executable(rabiska
 
 qt_add_resources(rabiska "rabiska_qml"
     PREFIX "/"
-    FILES qml/Main.qml
+    FILES qml/Main.qml qml/Theme.qml
 )
 
 target_link_libraries(rabiska PRIVATE Qt6::Quick Qt6::Sql)
