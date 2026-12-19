@@ -603,15 +603,14 @@ int main(int argc, char *argv[])
 
             case 10: {
                 controller.openEntry(smokeEntryId);
-                if (controller.view() != QStringLiteral("monthly") || controller.entries().size() != 1)
+                const QVariantMap monthlyEntry = findSmokeEntry();
+                if (controller.view() != QStringLiteral("monthly") || monthlyEntry.isEmpty())
                     return;
-                if (!controller.entries().first().toMap()
-                        .value(QStringLiteral("scheduled_date")).toString().isEmpty()) {
+                if (!monthlyEntry.value(QStringLiteral("scheduled_date")).toString().isEmpty()) {
                     failSmoke(QStringLiteral("Ctrl+Z com foco na Busca não desfez o agendamento."));
                     return;
                 }
-                if (controller.entries().first().toMap()
-                        .value(QStringLiteral("text")).toString() != QStringLiteral("CI smoke")) {
+                if (monthlyEntry.value(QStringLiteral("text")).toString() != QStringLiteral("CI smoke")) {
                     failSmoke(QStringLiteral("Ctrl+Z na Busca alterou o texto do registro."));
                     return;
                 }
