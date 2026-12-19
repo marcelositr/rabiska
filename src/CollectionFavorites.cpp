@@ -103,3 +103,10 @@ QVariantList CollectionFavorites::indexRows(const QVariantList &items) const
     appendSection(QStringLiteral("Meses"), months);
     return rows;
 }
+
+bool CollectionFavorites::isFavorite(const QString &collection) const
+{
+    return std::any_of(m_favorites.cbegin(), m_favorites.cend(), [&collection](const QString &favorite) {
+        return favorite.compare(collection, Qt::CaseInsensitive) == 0;
+    });
+}
