@@ -66,11 +66,10 @@ ApplicationWindow {
                 font.weight: sidebarButton.checked ? Font.DemiBold : Font.Normal
             }
         }
-    
-                FocusOverlay {}
-            
-                FocusOverlay {}
-            }
+
+
+            FocusOverlay {}
+        }
 
     property var indexRows: []
     property int renderedIndexSectionCount: 0
@@ -223,9 +222,9 @@ ApplicationWindow {
                     verticalAlignment: Text.AlignVCenter
                 }
                 id: scheduleRemoveButton
-            
-                FocusOverlay {}
-            }
+
+            FocusOverlay {}
+        }
 
             Button {
                 text: qsTr("Cancelar")
@@ -245,9 +244,9 @@ ApplicationWindow {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-            
-                FocusOverlay {}
-            }
+
+            FocusOverlay {}
+        }
 
             Button {
                 id: scheduleDialogButton
@@ -277,9 +276,9 @@ ApplicationWindow {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-            
-                FocusOverlay {}
-            }
+
+            FocusOverlay {}
+        }
         }
 
         onOpened: {
@@ -332,21 +331,16 @@ ApplicationWindow {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: theme.sidebarGap
-                    SidebarButton { text: qsTr("Hoje"); destination: "daily" 
-                FocusOverlay {}
-            }
-                    SidebarButton { text: qsTr("Mês"); destination: "monthly" 
-                FocusOverlay {}
-            }
-                    SidebarButton { text: qsTr("Futuro"); destination: "future" 
-                FocusOverlay {}
-            }
-                    SidebarButton { text: qsTr("Índice"); destination: "index" 
-                FocusOverlay {}
-            }
-                    SidebarButton { text: qsTr("Busca"); destination: "search" 
-                FocusOverlay {}
-            }
+                    SidebarButton { text: qsTr("Hoje"); destination: "daily"
+}
+                    SidebarButton { text: qsTr("Mês"); destination: "monthly"
+}
+                    SidebarButton { text: qsTr("Futuro"); destination: "future"
+}
+                    SidebarButton { text: qsTr("Índice"); destination: "index"
+}
+                    SidebarButton { text: qsTr("Busca"); destination: "search"
+}
                 }
 
                 Item { Layout.fillHeight: true }
@@ -365,11 +359,10 @@ ApplicationWindow {
                         font: parent.font
                         leftPadding: 10
                     }
-                
-                FocusOverlay {}
-            
-                FocusOverlay {}
-            }
+
+
+            FocusOverlay {}
+        }
                 ToolButton {
                     Layout.fillWidth: true
                     Layout.leftMargin: theme.space2
@@ -384,11 +377,10 @@ ApplicationWindow {
                         font: parent.font
                         leftPadding: 10
                     }
-                
-                FocusOverlay {}
-            
-                FocusOverlay {}
-            }
+
+
+            FocusOverlay {}
+        }
                 ToolButton {
                     Layout.fillWidth: true
                     Layout.leftMargin: theme.space2
@@ -403,11 +395,10 @@ ApplicationWindow {
                         font: parent.font
                         leftPadding: 10
                     }
-                
-                FocusOverlay {}
-            
-                FocusOverlay {}
-            }
+
+
+            FocusOverlay {}
+        }
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.topMargin: theme.space2
@@ -428,11 +419,10 @@ ApplicationWindow {
                         font: parent.font
                         leftPadding: 10
                     }
-                
-                FocusOverlay {}
-            
-                FocusOverlay {}
-            }
+
+
+            FocusOverlay {}
+        }
                 ToolButton {
                     Layout.fillWidth: true
                     Layout.leftMargin: theme.space2
@@ -448,11 +438,10 @@ ApplicationWindow {
                         font: parent.font
                         leftPadding: 10
                     }
-                
-                FocusOverlay {}
-            
-                FocusOverlay {}
-            }
+
+
+            FocusOverlay {}
+        }
             }
         }
 
@@ -507,11 +496,10 @@ ApplicationWindow {
                         palette.buttonText: theme.secondaryInk
                         font.pixelSize: theme.captureSize
                         background: Item {}
-                    
-                FocusOverlay {}
-            
-                FocusOverlay {}
-            }
+
+
+            FocusOverlay {}
+        }
                     ToolButton {
                         visible: captureController.view === "monthly"
                         text: "›"
@@ -519,11 +507,10 @@ ApplicationWindow {
                         palette.buttonText: theme.secondaryInk
                         font.pixelSize: theme.captureSize
                         background: Item {}
-                    
-                FocusOverlay {}
-            
-                FocusOverlay {}
-            }
+
+
+            FocusOverlay {}
+        }
                 }
 
                 TextField {
@@ -678,6 +665,8 @@ ApplicationWindow {
                             objectName: modelData.type === "section" ? "indexSectionLabel" : ""
                             visible: modelData.type === "section"
                             text: modelData.title || ""
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
                             color: theme.secondaryInk
                             font.pixelSize: theme.utilitySize
                             font.weight: Font.DemiBold
@@ -718,11 +707,10 @@ ApplicationWindow {
                                     font: parent.font
                                     verticalAlignment: Text.AlignVCenter
                                 }
-                            
-                FocusOverlay {}
-            
-                FocusOverlay {}
-            }
+
+
+            FocusOverlay {}
+        }
 
                             ToolButton {
                                 visible: modelData.type === "collection"
@@ -744,11 +732,10 @@ ApplicationWindow {
                                     if (modelData.type === "collection" && String(modelData.name || "").length > 0)
                                         collectionFavorites.toggleFavorite(String(modelData.name))
                                 }
-                            
-                FocusOverlay {}
-            
-                FocusOverlay {}
-            }
+
+
+            FocusOverlay {}
+        }
 
                             Label {
                                 Layout.maximumWidth: 48
@@ -809,11 +796,10 @@ ApplicationWindow {
                                 leftPadding: 12
                                 verticalAlignment: Text.AlignVCenter
                             }
-                        
-                FocusOverlay {}
-            
-                FocusOverlay {}
-            }
+
+
+            FocusOverlay {}
+        }
 
                         RowLayout {
                             anchors.fill: parent
@@ -838,11 +824,10 @@ ApplicationWindow {
                                     horizontalAlignment: Text.AlignRight
                                     verticalAlignment: Text.AlignVCenter
                                 }
-                            
-                FocusOverlay {}
-            
-                FocusOverlay {}
-            }
+
+
+            FocusOverlay {}
+        }
 
                             Label {
                                 visible: modelData.priority
@@ -926,11 +911,10 @@ ApplicationWindow {
                                 }
                                 palette.buttonText: theme.secondaryInk
                                 background: Item {}
-                            
-                FocusOverlay {}
-            
-                FocusOverlay {}
-            }
+
+
+            FocusOverlay {}
+        }
                             ToolButton {
                                 id: discardAction
                                 enabled: modelData.status !== 2
@@ -940,11 +924,10 @@ ApplicationWindow {
                                 onClicked: captureController.discard(modelData.id)
                                 palette.buttonText: theme.secondaryInk
                                 background: Item {}
-                            
-                FocusOverlay {}
-            
-                FocusOverlay {}
-            }
+
+
+            FocusOverlay {}
+        }
                         }
                     }
                 }
