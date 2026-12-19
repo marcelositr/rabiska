@@ -770,7 +770,7 @@ ApplicationWindow {
                         id: entryRow
                         required property var modelData
                         width: entryList.width
-                        height: modelData.is_ghost === true ? theme.ghostLineHeight : Math.max(theme.lineHeight, Math.min(136, rowEditor.contentHeight + 8))
+                        height: modelData.is_ghost === true ? theme.ghostLineHeight : Math.max(theme.lineHeight, rowEditor.contentHeight + 8)
 
                         HoverHandler { id: rowHover }
 
@@ -815,6 +815,7 @@ ApplicationWindow {
                             visible: modelData.is_ghost !== true
 
                             ToolButton {
+                                id: markerAction
                                 Layout.preferredWidth: captureController.view === "monthly" ? theme.monthlyDateColumn - theme.space1 : theme.markerWidth
                                 text: captureController.view === "monthly"
                                       ? (modelData.active_date || "") + "\n" + (modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
@@ -862,7 +863,7 @@ ApplicationWindow {
                                 id: rowEditor
                                 Layout.fillWidth: true
                                 Layout.minimumHeight: theme.lineHeight - 8
-                                Layout.preferredHeight: Math.min(128, Math.max(theme.lineHeight - 8, contentHeight))
+                                Layout.preferredHeight: Math.max(theme.lineHeight - 8, contentHeight + topPadding + bottomPadding)
                                 text: modelData.text
                                 color: theme.ink
                                 wrapMode: TextEdit.Wrap
@@ -877,6 +878,9 @@ ApplicationWindow {
                                 }
                                 selectByMouse: true
                                 readOnly: modelData.status === 2
+                                KeyNavigation.priority: KeyNavigation.BeforeItem
+                                KeyNavigation.tab: scheduleAction
+                                KeyNavigation.backtab: markerAction
                                 onEditingFinished: {
                                     if (text !== modelData.text)
                                         captureController.edit(modelData.id, text)
