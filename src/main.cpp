@@ -15,6 +15,7 @@
 #include <QStandardPaths>
 #include <QQuickWindow>
 #include <QQuickItem>
+#include <QList>
 #include <QImage>
 #include <QColor>
 #include <QKeyEvent>
@@ -227,16 +228,35 @@ int main(int argc, char *argv[])
             app.exit(2);
         };
 
-        auto inspectIndexColumns = [&rootObject]() -> QString {
-            if (!rootObject)
-                return QStringLiteral("WAIT: janela QML ainda não está disponível.");
-            const auto countObjects =
-                rootObject->findChildren<QObject *>(QStringLiteral("indexCountLabel"));
-            const auto slotObjects =
-                rootObject->findChildren<QObject *>(QStringLiteral("indexFavoriteSlot"));
-            if (countObjects.size() < 3 || slotObjects.size() < 3) {
+        auto findVisualItems = [&indexList](const QString &objectName) {
+            QList<QQuickItem *> matches;
+            if (!indexList)
+                return matches;
+            auto *contentItem = qobject_cast<QQuickItem *>(
+                indexList->property("contentItem").value<QObject *>());
+            if (!contentItem)
+                return matches;
+
+            QList<QQuickItem *> pending = contentItem->childItems();
+            while (!pending.isEmpty()) {
+                QQuickItem *item = pending.takeFirst();
+                if (!item)
+                    continue;
+                if (item->objectName() == objectName)
+                    matches.append(item);
+                const QList<QQuickItem *> children = item->childItems();
+                for (QQuickItem *child : children)
+                    pending.append(child);
+            }
+            return matches;
+        };
+
+        auto inspectIndexColumns = [&findVisualItems]() -> QString {
+            const auto countItems = findVisualItems(QStringLiteral("indexCountLabel"));
+            const auto slotItems = findVisualItems(QStringLiteral("indexFavoriteSlot"));
+            if (countItems.size() < 3 || slotItems.size() < 3) {
                 return QStringLiteral("WAIT: células de quantidade=%1, colunas de favorito=%2.")
-                    .arg(countObjects.size()).arg(slotObjects.size());
+                    .arg(countItems.size()).arg(slotItems.size());
             }
 
             bool firstRow = true;
@@ -244,24 +264,22 @@ int main(int argc, char *argv[])
             bool foundTwoDigits = false;
             qreal expectedCountX = 0;
             qreal expectedSlotX = 0;
-            for (QObject *countObject : countObjects) {
-                auto *countItem = qobject_cast<QQuickItem *>(countObject);
-                if (!countItem)
-                    return QStringLiteral("a quantidade do Índice não é um QQuickItem.");
+            for (QQuickItem *countItem : countItems) {
                 QQuickItem *rowLayout = countItem->parentItem();
                 if (!rowLayout)
                     return QStringLiteral("WAIT: layout da linha ainda não foi criado.");
 
                 QQuickItem *slotItem = nullptr;
-                for (QObject *slotObject : slotObjects) {
-                    auto *candidate = qobject_cast<QQuickItem *>(slotObject);
-                    if (candidate && candidate->parentItem() == rowLayout) {
+                for (QQuickItem *candidate : slotItems) {
+                    if (candidate->parentItem() == rowLayout) {
                         slotItem = candidate;
                         break;
                     }
                 }
                 if (!slotItem)
                     return QStringLiteral("WAIT: coluna de favorito ainda não está no mesmo layout.");
+                if (rowLayout->width() <= 0 || countItem->width() <= 0 || slotItem->width() <= 0)
+                    return QStringLiteral("WAIT: layout ainda não recebeu dimensões.");
 
                 bool countOk = false;
                 const int count = countItem->property("text").toString().toInt(&countOk);
@@ -293,12 +311,9 @@ int main(int argc, char *argv[])
             return QStringLiteral("OK");
         };
 
-        auto findIndexEntry = [&rootObject](const QString &name) -> QObject * {
-            if (!rootObject)
-                return nullptr;
-            const auto rows =
-                rootObject->findChildren<QObject *>(QStringLiteral("indexEntryDelegate"));
-            for (QObject *row : rows) {
+        auto findIndexEntry = [&findVisualItems](const QString &name) -> QObject * {
+            const auto rows = findVisualItems(QStringLiteral("indexEntryDelegate"));
+            for (QQuickItem *row : rows) {
                 const QVariantMap data = row->property("modelData").toMap();
                 if (data.value(QStringLiteral("type")).toString() == QStringLiteral("collection")
                     && data.value(QStringLiteral("name")).toString() == name) {
