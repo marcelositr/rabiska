@@ -508,7 +508,7 @@ private slots:
     {
         QTemporaryDir directory;
         const QString path = directory.filePath(QStringLiteral("legacy-invalid.sqlite"));
-        QCOMPARE(createLegacyDatabase(path, QString()), QString());
+        QCOMPARE(createLegacyDatabase(path, QStringLiteral("")), QString());
         {
             EntryRepository repository(path);
             QVERIFY(!repository.isOpen());

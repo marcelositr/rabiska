@@ -173,16 +173,16 @@ QString createEntriesTableSql(const QString &tableName)
         "created_local_date TEXT NOT NULL CHECK("
         "length(created_local_date)=10 AND "
         "created_local_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND "
-        "date(created_local_date, '+0 days')=created_local_date), "
+        "date(created_local_date, '+0 days') IS NOT NULL AND date(created_local_date, '+0 days')=created_local_date), "
         "updated_at INTEGER NOT NULL, "
         "scheduled_date TEXT CHECK(scheduled_date IS NULL OR ("
         "length(scheduled_date)=10 AND "
         "scheduled_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND "
-        "date(scheduled_date, '+0 days')=scheduled_date)), "
+        "date(scheduled_date, '+0 days') IS NOT NULL AND date(scheduled_date, '+0 days')=scheduled_date)), "
         "scheduled_month TEXT CHECK(scheduled_month IS NULL OR ("
         "length(scheduled_month)=7 AND "
         "scheduled_month GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND "
-        "date(scheduled_month || '-01', '+0 days')=scheduled_month || '-01')), "
+        "date(scheduled_month || '-01', '+0 days') IS NOT NULL AND date(scheduled_month || '-01', '+0 days')=scheduled_month || '-01')), "
         "collection TEXT, "
         "sort_order INTEGER NOT NULL UNIQUE CHECK(sort_order >= 1), "
         "CHECK(scheduled_date IS NULL OR scheduled_month IS NULL)"
@@ -404,6 +404,25 @@ bool EntryRepository::initialize()
         || !exec(QStringLiteral("PRAGMA foreign_keys=ON")))
         return false;
 
+    QSqlQuery versionQuery(m_database);
+    if (!versionQuery.exec(QStringLiteral("PRAGMA user_version")) || !versionQuery.next()) {
+        m_error = versionQuery.lastError().text();
+        return false;
+    }
+    const int schemaVersion = versionQuery.value(0).toInt();
+    versionQuery.finish();
+    constexpr int currentSchemaVersion = 1;
+    if (schemaVersion > currentSchemaVersion) {
+        m_error = QStringLiteral(
+            "O banco usa schema versão %1, mais novo que a versão %2 suportada por este Rabiska.")
+            .arg(schemaVersion).arg(currentSchemaVersion);
+        return false;
+    }
+    if (schemaVersion < 0) {
+        m_error = QStringLiteral("Versão de schema SQLite inválida.");
+        return false;
+    }
+
     QSqlQuery journalQuery(m_database);
     bool useWal = journalQuery.exec(QStringLiteral("PRAGMA journal_mode=WAL"))
         && journalQuery.next()
@@ -427,25 +446,6 @@ bool EntryRepository::initialize()
     if (!runQuickCheck(m_database, &integrityError)) {
         m_error = QStringLiteral("Banco SQLite corrompido ou inconsistente: %1")
             .arg(integrityError);
-        return false;
-    }
-
-    QSqlQuery versionQuery(m_database);
-    if (!versionQuery.exec(QStringLiteral("PRAGMA user_version")) || !versionQuery.next()) {
-        m_error = versionQuery.lastError().text();
-        return false;
-    }
-    const int schemaVersion = versionQuery.value(0).toInt();
-    versionQuery.finish();
-    constexpr int currentSchemaVersion = 1;
-    if (schemaVersion > currentSchemaVersion) {
-        m_error = QStringLiteral(
-            "O banco usa schema versão %1, mais novo que a versão %2 suportada por este Rabiska.")
-            .arg(schemaVersion).arg(currentSchemaVersion);
-        return false;
-    }
-    if (schemaVersion < 0) {
-        m_error = QStringLiteral("Versão de schema SQLite inválida.");
         return false;
     }
 
@@ -503,10 +503,14 @@ bool EntryRepository::initialize()
                 else if (!entry.createdLocalDate.isValid()
                          || entry.createdLocalDate.toString(Qt::ISODate) != createdDate)
                     invalidField = QStringLiteral("created_local_date em YYYY-MM-DD válido");
+                else if (!legacy.value(9).isNull() && scheduledDate.isEmpty())
+                    invalidField = QStringLiteral("scheduled_date não vazio ou NULL");
                 else if (!scheduledDate.isEmpty()
                          && (!QDate::fromString(scheduledDate, Qt::ISODate).isValid()
                              || QDate::fromString(scheduledDate, Qt::ISODate).toString(Qt::ISODate) != scheduledDate))
                     invalidField = QStringLiteral("scheduled_date em YYYY-MM-DD válido");
+                else if (!legacy.value(10).isNull() && scheduledMonth.isEmpty())
+                    invalidField = QStringLiteral("scheduled_month não vazio ou NULL");
                 else if (!scheduledMonth.isEmpty()
                          && (scheduledMonth.size() != 7
                              || !QDate::fromString(scheduledMonth + QStringLiteral("-01"), Qt::ISODate).isValid()
@@ -1139,7 +1143,11 @@ bool EntryRepository::undo()
         rollbackImmediate();
         return false;
     }
-    if (entryObject(current) != afterObject) {
+    QJsonObject currentObject = entryObject(current);
+    QJsonObject expectedAfter = afterObject;
+    currentObject.remove(QStringLiteral("updated_at"));
+    expectedAfter.remove(QStringLiteral("updated_at"));
+    if (currentObject != expectedAfter) {
         m_error = QStringLiteral(
             "Desfazer recusado: o registro %1 foi alterado depois desta ação por outra instância.")
             .arg(entryId);
