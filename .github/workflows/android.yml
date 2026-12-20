@@ -97,14 +97,20 @@ jobs:
             exit 1
           fi
 
-          grep -q 'application-icon' packaged-badging.txt || {
+          grep -Eq "^application:.*icon='[^']+'" packaged-badging.txt || {
             echo "Launcher icon missing from packaged APK." >&2
             cat packaged-badging.txt >&2
             exit 1
           }
 
-          grep -q 'ic_rabiska' packaged-manifest.txt || {
-            echo "Expected Rabiska launcher icon reference missing from packaged manifest." >&2
+          "$AAPT" dump resources "$APK" > packaged-resources.txt
+          grep -q 'drawable/ic_rabiska' packaged-resources.txt || {
+            echo "Rabiska vector launcher icon resource missing from APK." >&2
+            exit 1
+          }
+
+          grep -q 'android:icon' packaged-manifest.txt || {
+            echo "Launcher icon attribute missing from packaged manifest." >&2
             exit 1
           }
 
