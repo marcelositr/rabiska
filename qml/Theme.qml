@@ -69,7 +69,7 @@ QtObject {
     readonly property int dialogButtonHeight: 40
     readonly property int dialogCloseButtonWidth: 112
     readonly property int dialogSecondaryButtonWidth: 96
-    readonly property int scheduleRemoveButtonWidth: 148
+    readonly property int scheduleRemoveButtonWidth: 176
     readonly property int schedulePrimaryButtonWidth: 128
     readonly property int focusBorderWidth: 2
     readonly property int shortcutKeyWidth: 88
