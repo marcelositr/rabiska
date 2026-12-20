@@ -47,6 +47,9 @@ Este documento registra decisões de produto e implementação que continuam vá
 - Os blocos cercados como `yaml` no Markdown usam objetos JSON, subconjunto válido de YAML 1.2. Isso permite validar/importar sem adicionar dependência YAML.
 - A importação remapeia `sort_order` quando necessário e aplica o mesmo remapeamento aos snapshots do histórico. Reimportar o mesmo arquivo continua idempotente.
 - A interface QML é incorporada como recurso Qt explícito para manter o carregamento consistente no Linux.
+- Controles visuais novos devem nascer de um componente reutilizável existente; se não houver componente adequado, o componente deve ser criado antes do uso. Não copiar blocos visuais entre telas nem deixar valores de estilo soltos fora de `Theme.qml`.
+- A geometria das linhas reserva colunas fixas para marcador e metadados de estado, mantendo o início do texto alinhado em Hoje e Mês. O editor declara explicitamente seu padding e só desenha a linha azul-caneta de foco quando está em edição; o separador inferior é contínuo por entrada.
+- Configurações reúne tema, atalhos existentes e informações do aplicativo. A preferência de tema continua persistida pela configuração local já existente; não cria novas preferências de produto.
 - O repositório usa objetos Git SHA-256. A CI usa checkout Git nativo, sem conversão de hash ou download TAR.
 - Hoje, Mês, Futuro, Índice, Busca e Coleção são consultas sobre o conjunto único de Entries.
 - O Índice deriva meses e coleções dos registros ativos; não existe tabela nem manutenção manual de índices.
