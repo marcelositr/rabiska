@@ -35,6 +35,36 @@ ApplicationWindow {
         z: 1000
     }
 
+    component UtilityButton: ToolButton {
+        Layout.fillWidth: true
+        Layout.leftMargin: theme.space2
+        Layout.preferredHeight: theme.utilityButtonHeight
+        font.pixelSize: theme.utilitySize
+        palette.buttonText: theme.secondaryInk
+        background: Item {}
+        contentItem: Label {
+            text: parent.text
+            color: theme.secondaryInk
+            font: parent.font
+            leftPadding: theme.sidebarLabelInset
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
+    component PaperSeparator: Rectangle {
+        Layout.fillWidth: true
+        height: theme.separatorWidth
+        color: theme.rule
+    }
+
+    component MetadataLabel: Label {
+        color: theme.secondaryInk
+        font.family: theme.monoFamily
+        font.pixelSize: theme.metadataSize
+        elide: Text.ElideRight
+        verticalAlignment: Text.AlignVCenter
+    }
+
     // Drawn geometry keeps navigation glyphs identical across Android fonts and locales.
     component NavigationGlyph: Canvas {
         property string destination: "daily"
@@ -279,8 +309,8 @@ ApplicationWindow {
         id: mobileActionsMenu
 
         MenuItem {
-            text: theme.dark ? qsTr("Tema claro") : qsTr("Tema escuro")
-            onTriggered: themeSettings.mode = theme.dark ? "light" : "dark"
+            text: qsTr("Configurações")
+            onTriggered: settingsDialog.open()
         }
         MenuItem {
             text: qsTr("Importar Markdown")
@@ -298,6 +328,117 @@ ApplicationWindow {
             visible: captureController.view === "daily"
             text: captureController.showingDiscarded ? qsTr("Ocultar descartados") : qsTr("Ver descartados")
             onTriggered: captureController.toggleDiscarded()
+        }
+    }
+
+    Dialog {
+        id: settingsDialog
+        objectName: "settingsDialog"
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(theme.dialogWidth, window.width - theme.dialogInset * 2)
+        height: Math.min(settingsContent.implicitHeight + theme.dialogVerticalPadding, window.height - theme.dialogInset * 2)
+        padding: theme.space4
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            id: settingsContent
+            spacing: theme.space4
+            Label {
+                text: qsTr("Aparência")
+                color: theme.ink
+                font.pixelSize: theme.sectionSize
+                font.weight: Font.DemiBold
+            }
+            RowLayout {
+                ToolButton {
+                    text: qsTr("Claro")
+                    checkable: true
+                    checked: !theme.dark
+                    onClicked: themeSettings.mode = "light"
+                    font.pixelSize: theme.bodySize
+                }
+                ToolButton {
+                    text: qsTr("Escuro")
+                    checkable: true
+                    checked: theme.dark
+                    onClicked: themeSettings.mode = "dark"
+                    font.pixelSize: theme.bodySize
+                }
+            }
+            PaperSeparator {}
+            Label {
+                text: qsTr("Atalhos de teclado")
+                color: theme.ink
+                font.pixelSize: theme.sectionSize
+                font.weight: Font.DemiBold
+            }
+            ColumnLayout {
+                spacing: theme.shortcutRowGap
+                Repeater {
+                    model: [
+                        ["Ctrl+L", qsTr("Focar captura")],
+                        ["Ctrl+F", qsTr("Abrir busca")],
+                        ["Ctrl+Z", qsTr("Desfazer registro")],
+                        ["Enter", qsTr("Registrar linha / confirmar")],
+                        ["Esc", qsTr("Cancelar diálogo")]
+                    ]
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Label {
+                            text: modelData[0]
+                            color: theme.pen
+                            font.family: theme.monoFamily
+                            font.pixelSize: theme.bodySize
+                            Layout.preferredWidth: theme.shortcutKeyWidth
+                        }
+                        Label {
+                            text: modelData[1]
+                            color: theme.secondaryInk
+                            font.pixelSize: theme.bodySize
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
+            }
+            PaperSeparator {}
+            Label {
+                text: qsTr("Sobre")
+                color: theme.ink
+                font.pixelSize: theme.sectionSize
+                font.weight: Font.DemiBold
+            }
+            Label {
+                text: qsTr("Rabiska · versão 0.1.0")
+                color: theme.ink
+                font.pixelSize: theme.bodySize
+            }
+            Label {
+                text: qsTr("Licença GPL-3.0-or-later")
+                color: theme.secondaryInk
+                font.pixelSize: theme.bodySize
+            }
+            Label {
+                text: "github.com/marcelositr/rabiska"
+                color: theme.pen
+                font.pixelSize: theme.bodySize
+                font.underline: true
+                TapHandler { onTapped: Qt.openUrlExternally("https://github.com/marcelositr/rabiska") }
+            }
+        }
+        footer: RowLayout {
+            Button {
+                text: qsTr("Fechar")
+                onClicked: settingsDialog.close()
+                Layout.alignment: Qt.AlignRight
+                font.pixelSize: theme.bodySize
+            }
+        }
+        background: Rectangle {
+            color: theme.surface
+            border.color: theme.rule
+            border.width: theme.dialogBorderWidth
+            radius: theme.dialogRadius
         }
     }
 
@@ -517,111 +658,16 @@ ApplicationWindow {
 
                 Item { Layout.fillHeight: true }
 
-                ToolButton {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: theme.space2
-                    text: theme.dark ? qsTr("Claro") : qsTr("Escuro")
-                    onClicked: themeSettings.mode = theme.dark ? "light" : "dark"
-                    font.pixelSize: theme.utilitySize
-                    palette.buttonText: theme.secondaryInk
-                    background: Item {}
-                    contentItem: Label {
-                        text: parent.text
-                        color: theme.secondaryInk
-                        font: parent.font
-                        leftPadding: 10
-                    }
-
-
-            FocusOverlay {}
-        }
-                ToolButton {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: theme.space2
-                    text: qsTr("Importar")
-                    onClicked: importDialog.open()
-                    font.pixelSize: theme.utilitySize
-                    palette.buttonText: theme.secondaryInk
-                    background: Item {}
-                    contentItem: Label {
-                        text: parent.text
-                        color: theme.secondaryInk
-                        font: parent.font
-                        leftPadding: 10
-                    }
-
-
-            FocusOverlay {}
-        }
-                ToolButton {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: theme.space2
-                    text: qsTr("Exportar")
-                    onClicked: exportDialog.open()
-                    font.pixelSize: theme.utilitySize
-                    palette.buttonText: theme.secondaryInk
-                    background: Item {}
-                    contentItem: Label {
-                        text: parent.text
-                        color: theme.secondaryInk
-                        font: parent.font
-                        leftPadding: 10
-                    }
-
-
-            FocusOverlay {}
-        }
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.topMargin: theme.space2
-                    height: 1
-                    color: theme.rule
-                }
-                ToolButton {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: theme.space2
-                    text: qsTr("Desfazer")
-                    onClicked: captureController.undo()
-                    font.pixelSize: theme.utilitySize
-                    palette.buttonText: theme.secondaryInk
-                    background: Item {}
-                    contentItem: Label {
-                        text: parent.text
-                        color: theme.secondaryInk
-                        font: parent.font
-                        leftPadding: 10
-                    }
-
-
-            FocusOverlay {}
-        }
-                Label {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: theme.space2
-                    text: qsTr("Ctrl+L captura · Ctrl+F busca · Ctrl+Z desfaz registro")
-                    color: theme.secondaryInk
-                    font.pixelSize: 10
-                    elide: Text.ElideRight
-                }
-                ToolButton {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: theme.space2
+                UtilityButton { text: qsTr("Importar"); onClicked: importDialog.open() }
+                UtilityButton { text: qsTr("Exportar"); onClicked: exportDialog.open() }
+                PaperSeparator { Layout.leftMargin: theme.space2; Layout.topMargin: theme.space2 }
+                UtilityButton { text: qsTr("Desfazer"); onClicked: captureController.undo() }
+                UtilityButton {
                     visible: captureController.view === "daily"
-                    text: captureController.showingDiscarded ? qsTr("Ocultar descartados") : qsTr("Ver descartados")
+                    text: qsTr("Ver descartados")
                     onClicked: captureController.toggleDiscarded()
-                    font.pixelSize: theme.utilitySize
-                    palette.buttonText: theme.secondaryInk
-                    background: Item {}
-                    contentItem: Label {
-                        text: parent.text
-                        color: theme.secondaryInk
-                        font: parent.font
-                        leftPadding: 10
-                    }
-
-
-            FocusOverlay {}
-        }
+                }
+                UtilityButton { text: qsTr("Configurações"); onClicked: settingsDialog.open() }
             }
         }
 
@@ -1099,25 +1145,33 @@ ApplicationWindow {
             FocusOverlay {}
         }
 
-                            Label {
-                                visible: modelData.priority
-                                text: "*"
-                                color: theme.pen
-                                font.family: "monospace"
-                                font.bold: true
-                            }
-                            Label {
-                                visible: modelData.inspiration
-                                text: "!"
-                                color: theme.pen
-                                font.family: "monospace"
-                                font.bold: true
-                            }
-                            Label {
-                                visible: modelData.overdue
-                                text: qsTr("Vencida")
-                                color: theme.error
-                                font.pixelSize: theme.calendarSize
+                            RowLayout {
+                                Layout.preferredWidth: theme.statusColumnWidth
+                                Layout.minimumWidth: theme.statusColumnWidth
+                                Layout.maximumWidth: theme.statusColumnWidth
+                                spacing: theme.statusBadgeGap
+                                Label {
+                                    visible: modelData.priority
+                                    text: "*"
+                                    color: theme.pen
+                                    font.family: theme.monoFamily
+                                    font.pixelSize: theme.bodySize
+                                    font.bold: true
+                                }
+                                Label {
+                                    visible: modelData.inspiration
+                                    text: "!"
+                                    color: theme.pen
+                                    font.family: theme.monoFamily
+                                    font.pixelSize: theme.bodySize
+                                    font.bold: true
+                                }
+                                Label {
+                                    visible: modelData.overdue
+                                    text: qsTr("Vencida")
+                                    color: theme.error
+                                    font.pixelSize: theme.metadataSize
+                                }
                             }
 
                             TextArea {
@@ -1134,18 +1188,23 @@ ApplicationWindow {
                                         window.activeEntryEditor = null
                                 }
                                 Layout.fillWidth: true
-                                Layout.minimumHeight: theme.lineHeight - 8
-                                Layout.preferredHeight: Math.max(theme.lineHeight - 8, contentHeight + topPadding + bottomPadding)
+                                Layout.minimumHeight: theme.editorLineHeight
+                                Layout.preferredHeight: Math.max(theme.editorLineHeight, contentHeight + topPadding + bottomPadding)
+                                leftPadding: theme.editorHorizontalPadding
+                                rightPadding: theme.editorHorizontalPadding
+                                topPadding: theme.editorVerticalPadding
+                                bottomPadding: theme.editorVerticalPadding
                                 text: modelData.text
                                 color: theme.ink
                                 wrapMode: TextEdit.Wrap
+                                font.pixelSize: theme.bodySize
                                 background: Item {
                                     Rectangle {
                                         anchors.left: parent.left
                                         anchors.right: parent.right
                                         anchors.bottom: parent.bottom
-                                        height: rowEditor.activeFocus ? 2 : 1
-                                        color: rowEditor.activeFocus ? theme.pen : theme.rule
+                                        height: rowEditor.activeFocus ? theme.focusLineWidth : 0
+                                        color: theme.pen
                                     }
                                 }
                                 selectByMouse: true
@@ -1161,23 +1220,15 @@ ApplicationWindow {
                                 opacity: modelData.status === 1 || modelData.status === 2 ? 0.55 : 1.0
                             }
 
-                            Label {
-                                Layout.maximumWidth: 116
+                            MetadataLabel {
+                                Layout.maximumWidth: theme.collectionColumnWidth
                                 visible: modelData.collection.length > 0
                                 text: "#" + modelData.collection
-                                color: theme.secondaryInk
-                                font.family: "monospace"
-                                font.pixelSize: theme.metadataSize
-                                elide: Text.ElideRight
                             }
-                            Label {
-                                Layout.maximumWidth: 132
+                            MetadataLabel {
+                                Layout.maximumWidth: theme.destinationColumnWidth
                                 visible: modelData.scheduled_date.length > 0 || modelData.scheduled_month.length > 0
                                 text: ">" + (modelData.scheduled_date || modelData.scheduled_month)
-                                color: theme.secondaryInk
-                                font.family: "monospace"
-                                font.pixelSize: theme.metadataSize
-                                elide: Text.ElideRight
                             }
                             ToolButton {
                                 id: scheduleAction
