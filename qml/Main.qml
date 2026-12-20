@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Dialogs
 
@@ -18,6 +19,13 @@ ApplicationWindow {
     color: theme.paper
 
     Theme { id: theme }
+
+    Material.theme: theme.dark ? Material.Dark : Material.Light
+    Material.primary: theme.pen
+    Material.accent: theme.pen
+    Material.background: theme.surface
+    Material.foreground: theme.ink
+    Material.roundedScale: Material.MediumScale
 
     component FocusOverlay: Rectangle {
         anchors.fill: parent
@@ -236,7 +244,7 @@ ApplicationWindow {
             Button {
                 visible: scheduleDialog.hasExistingSchedule
                 text: qsTr("Remover agendamento")
-                Layout.preferredHeight: theme.sidebarItemHeight
+                Layout.preferredHeight: window.touchLayout ? 52 : theme.sidebarItemHeight
                 onClicked: {
                     if (captureController.removeSchedule(scheduleDialog.entryId))
                         scheduleDialog.close()
@@ -263,7 +271,7 @@ ApplicationWindow {
 
             Button {
                 text: qsTr("Cancelar")
-                Layout.preferredHeight: theme.sidebarItemHeight
+                Layout.preferredHeight: window.touchLayout ? 52 : theme.sidebarItemHeight
                 onClicked: scheduleDialog.reject()
                 background: Rectangle {
                     color: theme.surface
@@ -287,7 +295,7 @@ ApplicationWindow {
                 id: scheduleDialogButton
                 text: qsTr("Agendar/migrar")
                 highlighted: true
-                Layout.preferredHeight: theme.sidebarItemHeight
+                Layout.preferredHeight: window.touchLayout ? 52 : theme.sidebarItemHeight
                 onClicked: {
                     if (captureController.schedule(scheduleDialog.entryId, scheduleField.text.trim())) {
                         scheduleDialog.validationMessage = ""
@@ -506,7 +514,7 @@ ApplicationWindow {
                 anchors.leftMargin: window.compactLayout ? 16 : theme.pageLeftInset
                 anchors.rightMargin: window.compactLayout ? 16 : theme.pageRightInset
                 anchors.topMargin: window.compactLayout ? 12 : theme.pageTopInset
-                anchors.bottomMargin: window.compactLayout ? 84 : theme.pageBottomInset
+                anchors.bottomMargin: window.compactLayout ? 88 : theme.pageBottomInset
                 spacing: theme.pageSectionGap
 
                 RowLayout {
@@ -540,6 +548,8 @@ ApplicationWindow {
                         onClicked: captureController.previousMonth()
                         palette.buttonText: theme.secondaryInk
                         font.pixelSize: theme.captureSize
+                        implicitWidth: window.touchLayout ? 48 : 40
+                        implicitHeight: window.touchLayout ? 48 : 40
                         background: Item {}
 
 
@@ -551,8 +561,8 @@ ApplicationWindow {
                         onClicked: captureController.nextMonth()
                         palette.buttonText: theme.secondaryInk
                         font.pixelSize: theme.captureSize
-                        implicitWidth: window.touchLayout ? 48 : implicitWidth
-                        implicitHeight: window.touchLayout ? 48 : implicitHeight
+                        implicitWidth: window.touchLayout ? 48 : 40
+                        implicitHeight: window.touchLayout ? 48 : 40
                         background: Item {}
 
 
@@ -1091,7 +1101,7 @@ ApplicationWindow {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                height: 76
+                height: 80
                 color: theme.surface
 
                 Rectangle {
@@ -1157,7 +1167,7 @@ ApplicationWindow {
                                     text: navigationButton.modelData.label
                                     horizontalAlignment: Text.AlignHCenter
                                     color: navigationButton.checked ? theme.pen : theme.secondaryInk
-                                    font.pixelSize: 10
+                                    font.pixelSize: 12
                                     font.weight: navigationButton.checked ? Font.DemiBold : Font.Normal
                                 }
                             }

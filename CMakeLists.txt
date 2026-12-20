@@ -28,6 +28,9 @@ qt_add_resources(rabiska "rabiska_qml"
 target_link_libraries(rabiska PRIVATE Qt6::Quick Qt6::Sql)
 
 if(ANDROID)
+    find_package(Qt6 6.4 REQUIRED COMPONENTS QuickControls2)
+    target_link_libraries(rabiska PRIVATE Qt6::QuickControls2)
+
     # Private APK built with the selected Qt Android kit. ABI is supplied by
     # the kit/toolchain after the device architecture has been confirmed.
     set_target_properties(rabiska PROPERTIES
