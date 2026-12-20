@@ -8,7 +8,7 @@ Esta é a trilha de build local da A1. O APK é de depuração, para instalaçã
 - Android SDK Platform **37.0** e Build Tools **37.0.0**.
 - Android NDK **30.0.16248370**.
 - JDK **21**. O Qt 6.12 usa Gradle **9.5.1** e Android Gradle Plugin **9.2.1** no empacotamento. O NDK 30.0.16248370 é a versão indicada pela documentação oficial do Qt 6.12.
-- API mínima do aplicativo: **28** (Android 9); compile SDK **37.0** e target SDK **37**.
+- API mínima do aplicativo: **28** (Android 9); compile SDK **37** e target SDK **36** (Android 16).
 
 A documentação de Qt 6.12 lista as ABIs suportadas: arm64-v8a, armeabi-v7a, x86_64 e x86. **Não escolha uma ABI por suposição.** Confirme primeiro o modelo, a versão do Android e a arquitetura do aparelho; depois use o kit Qt que corresponda ao ABI.
 
@@ -89,13 +89,19 @@ Na primeira instalação, o Android pode solicitar autorização para instalar a
 
 ## Dados e troca com Linux
 
-O banco e as configurações ficam no armazenamento privado do aplicativo, nos diretórios fornecidos pelo Android/Qt. A importação e a exportação usam o seletor de documentos do sistema (Storage Access Framework). O arquivo Markdown exportado é a ponte manual entre Android e Linux; não há sincronização em segundo plano.
+O banco e as configurações ficam no armazenamento privado do aplicativo, nos diretórios fornecidos pelo Android/Qt. A importação e a exportação usam o seletor nativo de documentos do Android (Storage Access Framework), fornecido pelo Qt Quick Dialogs no Android. O arquivo Markdown exportado é a ponte manual entre Android e Linux; não há sincronização em segundo plano.
+
+A exportação para uma URI `content://` usa `QSaveFile::setDirectWriteFallback(true)`, pois provedores SAF não expõem um diretório irmão para o arquivo temporário. Nesse caso a gravação é direta e perde a garantia de atomicidade do `QSaveFile`; a exportação para caminho local no Linux mantém a gravação atômica.
+
+## Voltar do Android e rascunho
+
+O Qt 6.12 trata o Back do Android como pedido de navegação para segundo plano, não como evento `Window.onClosing`. O QML usa um `Shortcut` de janela com sequência `Back` enquanto o teclado virtual está visível: esse primeiro Back salva o rascunho e fecha o teclado. O rascunho também é sincronizado quando o teclado fica oculto ou quando o aplicativo perde o foco. Com o teclado já fechado, o próximo Back deixa o Android enviar o aplicativo para segundo plano.
 
 ## Checklist no aparelho
 
-- Com a captura e o teclado virtual abertos, confirmar que o campo de captura continua visível.
-- Digitar um rascunho sem capturar e pressionar Voltar uma vez: o teclado deve fechar, sem fechar o Rabiska nem perder o texto.
-- Abrir o teclado novamente e pressionar Voltar para sair; reabrir o aplicativo e confirmar que o rascunho ainda está no campo.
+- Abrir o Rabiska e confirmar que a captura continua visível com o teclado virtual aberto.
+- Digitar um rascunho sem capturar e pressionar Voltar uma vez: o teclado deve fechar, o Rabiska deve continuar aberto e o texto deve permanecer no campo.
+- Pressionar Voltar novamente para enviar o app ao segundo plano; reabrir e confirmar que o rascunho ainda está no campo.
 - Capturar o rascunho, encerrar e reabrir o aplicativo; confirmar que o registro está no Hoje.
 - Exportar Markdown para um local escolhido pelo seletor Android; depois importar esse arquivo e confirmar o resultado.
 - Alternar tema, favoritos e as cinco visões; confirmar que os dados permanecem após reiniciar o aplicativo.
@@ -125,14 +131,16 @@ Material Design 3 / Material 3 Expressive:
 
 Qt 6.12:
 - [Qt 6.12.1 Released](https://www.qt.io/blog/qt-6.12.1-released)
-- [Qt for Android](https://doc.qt.io/qt-6/android.html)
-- [Qt for Android Prerequisites](https://doc.qt.io/qt-6/android-configure-dev-environment.html)
+- [Qt for Android](https://doc.qt.io/qt-6.12/android.html)
+- [Android Platform Notes: Back Key and Back Gesture](https://doc.qt.io/qt-6.12/android-platform-notes.html)
+- [Qt for Android Prerequisites](https://doc.qt.io/qt-6.12/android-configure-dev-environment.html)
 - [Qt 6.12 Android platform and ABI support](https://doc.qt.io/qt-6/supported-platforms.html)
-- [Building Qt for Android Projects from Command Line](https://doc.qt.io/qt-6/android-building-projects-from-commandline.html)
-- [Deploying an Application on Android](https://doc.qt.io/qt-6/deployment-android.html)
-- [Material Style for Qt Quick Controls](https://doc.qt.io/qt-6/qtquickcontrols-material.html)
-- [Qt Quick Controls Styles](https://doc.qt.io/qt-6/qtquickcontrols-styles.html)
-- [QFile and Android content URIs](https://doc.qt.io/qt-6/qfile.html)
+- [Building Qt for Android Projects from Command Line](https://doc.qt.io/qt-6.12/android-building-projects-from-commandline.html)
+- [Deploying an Application on Android](https://doc.qt.io/qt-6.12/deployment-android.html)
+- [Material Style for Qt Quick Controls](https://doc.qt.io/qt-6.12/qtquickcontrols-material.html)
+- [Qt Quick Controls Styles](https://doc.qt.io/qt-6.12/qtquickcontrols-styles.html)
+- [QFile and Android content URIs](https://doc.qt.io/qt-6.12/qfile.html)
 - [Qt Quick Dialogs FileDialog](https://doc.qt.io/qt-6/qml-qtquick-dialogs-filedialog.html)
-- [QSaveFile and direct-write fallback](https://doc.qt.io/qt-6/qsavefile.html)
-- [Qt Android deployment and plugin dependency detection](https://doc.qt.io/qt-6/android-deploy-qt-tool.html)
+- [QSaveFile and direct-write fallback](https://doc.qt.io/qt-6.12/qsavefile.html)
+- [Qt Android deployment and plugin dependency detection](https://doc.qt.io/qt-6.12/android-deploy-qt-tool.html)
+- [Qt Quick Dialogs FileDialog](https://doc.qt.io/qt-6.12/qml-qtquick-dialogs-filedialog.html)

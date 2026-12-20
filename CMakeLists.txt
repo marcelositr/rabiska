@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.21)
 
 project(rabiska VERSION 0.1.0 DESCRIPTION "Uma folha eterna de digitação" LANGUAGES CXX)
 
@@ -40,8 +40,8 @@ if(ANDROID)
         QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
         QT_ANDROID_VERSION_CODE 1
         QT_ANDROID_MIN_SDK_VERSION 28
-        QT_ANDROID_COMPILE_SDK_VERSION "37.0"
-        QT_ANDROID_TARGET_SDK_VERSION 37
+        QT_ANDROID_COMPILE_SDK_VERSION 37
+        QT_ANDROID_TARGET_SDK_VERSION 36
     )
 endif()
 
