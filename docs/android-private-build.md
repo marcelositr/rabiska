@@ -1,124 +1,107 @@
 # Build Android privado
 
-Esta é a trilha de build local da A1. O APK é de depuração, para instalação manual no próprio aparelho. Não há publicação, AAB, assinatura de release, serviço remoto ou upload do APK para o GitHub Actions.
+Esta é a trilha de build privada A1. O objetivo é gerar um APK de depuração para instalação manual e validação no Samsung Galaxy A01 SM-A015M. Não há publicação, AAB, assinatura de release, serviço remoto, Play Store ou sincronização.
+
+## Alvo confirmado
+
+- Aparelho inicial: Samsung Galaxy A01 SM-A015M.
+- Android: 12 (API 31), conforme firmware registrado no DayMark.
+- ABI selecionada: **armeabi-v7a**, coerente com o processo Dart observado em `android_arm` nos testes do DayMark. Isso não afirma que o sistema operacional inteiro seja exclusivamente 32 bits.
+- Kit Qt: **6.12.1 / android_armv7**; ferramentas host Linux **gcc_64**.
+- API mínima do aplicativo: **28** (Android 9); compile SDK **37** e target SDK **36**.
+- O Multilaser M7 3G Plus (Android 8.1/API 27) não atende ao min SDK 28 e não faz parte deste alvo. Não reduzir o min SDK sem decisão separada.
 
 ## Toolchain fixada
 
-- Qt **6.12.1**, com o kit Android correspondente à ABI confirmada do aparelho e o kit host Linux **gcc_64**.
+- Qt **6.12.1**, kit Android `android_armv7` e kit host Linux `gcc_64`.
 - Android SDK Platform **37.0** e Build Tools **37.0.0**.
 - Android NDK **30.0.16248370**.
-- JDK **21**. O Qt 6.12 usa Gradle **9.5.1** e Android Gradle Plugin **9.2.1** no empacotamento. O NDK 30.0.16248370 é a versão indicada pela documentação oficial do Qt 6.12.
-- API mínima do aplicativo: **28** (Android 9); compile SDK **37** e target SDK **36** (Android 16).
+- JDK **21**. O Qt 6.12 usa Gradle **9.5.1** e Android Gradle Plugin **9.2.1** no empacotamento.
 
-A documentação de Qt 6.12 lista as ABIs suportadas: arm64-v8a, armeabi-v7a, x86_64 e x86. **Não escolha uma ABI por suposição.** Confirme primeiro o modelo, a versão do Android e a arquitetura do aparelho; depois use o kit Qt que corresponda ao ABI.
+## Build automatizado
 
-| ABI Android | Nome do kit Qt |
-| --- | --- |
-| arm64-v8a | android_arm64_v8a |
-| armeabi-v7a | android_armv7 |
-| x86_64 | android_x86_64 |
-| x86 | android_x86 |
+O workflow [Android private APK](../.github/workflows/android.yml) dispara em cada push para a branch `android/a1-private-apk`. Ele é separado do workflow Linux e não é dependência nem pré-requisito do CI Linux.
 
-## Preparar o ambiente
+O job configura Qt 6.12.1 para `android_armv7`, compila o alvo `apk`, inspeciona o pacote e publica o APK debug como artefato privado do run por 14 dias. O artefato contém:
 
-Instale pelo Qt Online Installer o Qt 6.12.1 para Linux desktop (gcc_64) e o kit Android exato da ABI confirmada. Instale também JDK 21 ou superior, Android SDK Command-line Tools e Ninja.
+- `Rabiska-debug-armeabi-v7a.apk`
+- `SHA256SUMS`
 
-Com o SDK instalado em $HOME/Android/Sdk, instale os componentes fixados:
+O APK usa a chave debug efêmera do ambiente de build. Não configure keystore de release, `QT_ANDROID_SIGN_APK` nem alvo `aab`.
 
-~~~sh
-sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" "ndk;30.0.16248370"
-~~~
+## Inspeção obrigatória do APK
 
-Defina os caminhos. Substitua o valor de QT_ANDROID_KIT pelo kit que corresponde à arquitetura confirmada; não copie um exemplo sem conferir o aparelho:
+O workflow falha se qualquer verificação abaixo não passar:
 
-~~~sh
-export QT_VERSION=6.12.1
-export QT_ROOT="$HOME/Qt"
-export QT_HOST_PATH="$QT_ROOT/$QT_VERSION/gcc_64"
-export QT_ANDROID_KIT="android_<kit-da-ABI-confirmada>"
-export QT_ANDROID_ROOT="$QT_ROOT/$QT_VERSION/$QT_ANDROID_KIT"
-export ANDROID_SDK_ROOT="$HOME/Android/Sdk"
-export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/30.0.16248370"
-~~~
+- Integridade ZIP do pacote.
+- Plugin Qt SQL **QSQLITE** presente no APK.
+- Manifesto empacotado sem permissões amplas de armazenamento ou acesso geral à mídia (`READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE` e permissões `READ_MEDIA_*`).
+- Ícone de launcher presente no pacote e referência `ic_rabiska` no manifesto.
+- `android:windowSoftInputMode="adjustResize"` presente no manifesto compilado.
+- Pelo menos uma Activity exportada, necessária para o launcher.
+- SHA-256 calculado para o APK final.
 
-Garanta que JAVA_HOME aponte para o JDK 21 e que $JAVA_HOME/bin e $ANDROID_SDK_ROOT/platform-tools estejam no PATH.
+O manifesto-fonte em `android/AndroidManifest.xml` usa o seletor SAF e não declara permissões amplas de armazenamento. A validação automatizada usa `aapt` no APK já empacotado, porque o Qt pode acrescentar metadados durante o deploy.
 
-## Configurar e gerar o APK
+## Instalação manual
 
-Execute na raiz do repositório:
+1. Baixe o artefato `Rabiska-debug-armeabi-v7a` na seção Artifacts do run concluído do GitHub Actions.
+2. Extraia o ZIP e confira o APK contra o arquivo `SHA256SUMS`.
+3. Ative a depuração USB no Galaxy A01, conecte-o e confirme que o ADB o reconhece.
+4. Instale o APK debug. Se atualizar uma instalação anterior assinada com outra chave, desinstale-a primeiro; isso apaga os dados locais do aplicativo.
+5. Abra o Rabiska e valide captura, teclado virtual, botão Voltar, persistência do rascunho e reinicialização.
 
-~~~sh
-BUILD_DIR="build-android-$QT_ANDROID_KIT"
+A primeira instalação pode exigir autorização para instalar aplicativos provenientes da origem usada para abrir o APK. Não é necessário publicar nem registrar uma conta de desenvolvedor.
 
-"$QT_ANDROID_ROOT/bin/qt-cmake" \
-  -S . -B "$BUILD_DIR" -G Ninja \
-  -DCMAKE_BUILD_TYPE=Debug \
-  -DBUILD_TESTING=OFF \
-  -DQT_HOST_PATH="$QT_HOST_PATH" \
-  -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
-  -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT"
+## Dados e troca Markdown com Linux
 
-cmake --build "$BUILD_DIR" --target apk --parallel
-~~~
-
-O alvo apk produz um APK de depuração assinado com a chave de debug local padrão do Android/Gradle. Não configure QT_ANDROID_SIGN_APK, keystore de release nem alvo aab.
-
-Localize o APK e valide o pacote:
-
-~~~sh
-APK="$(find "$BUILD_DIR" -type f -name '*.apk' -print -quit)"
-test -n "$APK"
-unzip -t "$APK"
-if ! unzip -Z1 "$APK" | grep -qi 'qsqlite'; then
-  echo "Plugin QSQLITE não encontrado no APK." >&2
-  exit 1
-fi
-printf 'APK: %s\n' "$APK"
-~~~
-
-## Instalar manualmente
-
-Ative a depuração USB no aparelho, conecte-o e confira que o ADB o reconhece:
-
-~~~sh
-adb devices
-adb install -r "$APK"
-~~~
-
-Na primeira instalação, o Android pode solicitar autorização para instalar aplicativos provenientes do gerenciador de arquivos ou da origem usada para abrir o APK. Não é necessário publicar nem registrar uma conta de desenvolvedor.
-
-## Dados e troca com Linux
-
-O banco e as configurações ficam no armazenamento privado do aplicativo, nos diretórios fornecidos pelo Android/Qt. A importação e a exportação usam o seletor nativo de documentos do Android (Storage Access Framework), fornecido pelo Qt Quick Dialogs no Android. O arquivo Markdown exportado é a ponte manual entre Android e Linux; não há sincronização em segundo plano.
+O banco e as configurações ficam no armazenamento privado do aplicativo, nos diretórios fornecidos pelo Android/Qt. A importação e a exportação usam o seletor nativo de documentos do Android (Storage Access Framework). O arquivo Markdown é a ponte manual entre Android e Linux; não há sincronização em segundo plano.
 
 A exportação para uma URI `content://` usa `QSaveFile::setDirectWriteFallback(true)`, pois provedores SAF não expõem um diretório irmão para o arquivo temporário. Nesse caso a gravação é direta e perde a garantia de atomicidade do `QSaveFile`; a exportação para caminho local no Linux mantém a gravação atômica.
 
-## Voltar do Android e rascunho
+## Checklist de aceitação em aparelho físico
 
-O Qt 6.12 trata o Back do Android como pedido de navegação para segundo plano, não como evento `Window.onClosing`. O QML usa um `Shortcut` de janela com sequência `Back` enquanto o teclado virtual está visível: esse primeiro Back salva o rascunho e fecha o teclado. O rascunho também é sincronizado quando o teclado fica oculto ou quando o aplicativo perde o foco. Com o teclado já fechado, o próximo Back deixa o Android enviar o aplicativo para segundo plano.
+Os itens abaixo são testes manuais. O workflow pode validar o pacote, mas não consegue operar o telefone físico. Marque cada item somente depois de executá-lo no Galaxy A01.
 
-## Checklist no aparelho
+### Instalação e uso
 
-- Abrir o Rabiska e confirmar que a captura continua visível com o teclado virtual aberto.
-- Digitar um rascunho sem capturar e pressionar Voltar uma vez: o teclado deve fechar, o Rabiska deve continuar aberto e o texto deve permanecer no campo.
-- Pressionar Voltar novamente para enviar o app ao segundo plano; reabrir e confirmar que o rascunho ainda está no campo.
-- Capturar o rascunho, encerrar e reabrir o aplicativo; confirmar que o registro está no Hoje.
-- Exportar Markdown para um local escolhido pelo seletor Android; depois importar esse arquivo e confirmar o resultado.
-- Alternar tema, favoritos e as cinco visões; confirmar que os dados permanecem após reiniciar o aplicativo.
+- [ ] Instalar o APK debug no Galaxy A01 SM-A015M com Android 12.
+- [ ] Abrir o Rabiska e confirmar que a captura fica visível com o teclado virtual aberto.
+- [ ] Digitar um rascunho sem capturar e pressionar Voltar uma vez: o teclado fecha, o Rabiska permanece aberto e o texto continua no campo.
+- [ ] Pressionar Voltar novamente para enviar o app ao segundo plano; reabrir e confirmar que o rascunho permanece.
+- [ ] Capturar o rascunho, encerrar e reabrir o aplicativo; confirmar o registro em Hoje.
+- [ ] Alternar tema, favoritos e as cinco visões; reiniciar e confirmar a persistência.
 
-## GitHub Actions
+### Troca Linux → Android
 
-.github/workflows/android.yml é separado do CI Linux e só executa por workflow_dispatch. A ABI é uma entrada obrigatória, sem valor padrão. O job compila, verifica a integridade do APK e confirma que o plugin QSQLITE está dentro do pacote; não publica nem envia o APK como artefato.
+- [ ] No Linux, exportar os dados para um arquivo Markdown novo, por exemplo `rabiska-linux-to-android.md`.
+- [ ] Transferir esse arquivo ao Galaxy A01 sem alterar o original.
+- [ ] No Android, importar o arquivo pelo seletor SAF.
+- [ ] Conferir registros, IDs, conteúdo e histórico importados.
 
-**Detalhe do GitHub:** o botão de execução manual só fica disponível depois que o arquivo do workflow existir na branch padrão. Como A1 está sendo preparada numa branch isolada, esse botão só aparecerá quando o workflow chegar à branch padrão. O workflow não participa do CI Linux e não o bloqueia.
+### Troca Android → Linux
 
-Para obter o arquivo privado para o aparelho antes disso, faça o build local e a instalação manual acima.
+- [ ] No Android, exportar para um **arquivo novo**, por exemplo `rabiska-android-to-linux.md`; não sobrescrever o arquivo de origem nem um backup existente.
+- [ ] Transferir o arquivo novo para o Linux.
+- [ ] No Linux, importar o Markdown em uma cópia de teste do banco ou em um perfil de teste.
+- [ ] Conferir registros, IDs, conteúdo e histórico importados.
+- [ ] Registrar qualquer conflito de ID/conteúdo e confirmar que o arquivo exportado continua intacto.
+
+### Resultado manual
+
+- Data do teste: pendente.
+- Aparelho/Android: Galaxy A01 SM-A015M / Android 12.
+- Resultado instalação/uso: pendente de execução física.
+- Resultado Linux → Android: pendente de execução física.
+- Resultado Android → Linux: pendente de execução física.
+
+Não declarar a aceitação Android completa até todos os itens manuais passarem.
 
 ## Decisões de interface derivadas das diretrizes
 
 - Abaixo de 600 dp, a sidebar dá lugar a uma barra inferior com os cinco destinos principais, mantendo a navegação de vistas simples e persistente.
-- Os itens da barra usam toda a altura de 80 dp e largura mínima de 48 dp; o campo de captura tem 56 dp de altura. O objetivo é manter áreas de toque confortáveis sem apertar o texto.
-- A cápsula do destino ativo usa a cor azul-caneta e cantos arredondados. A transição de seleção usa uma animação curta de 160 ms, sem efeitos decorativos que atrasem a navegação.
+- Os itens da barra usam toda a altura de 80 dp e largura mínima de 48 dp; o campo de captura tem 56 dp de altura.
+- A cápsula do destino ativo usa a cor azul-caneta e cantos arredondados. A transição de seleção usa uma animação curta de 160 ms.
 - Qt Quick Controls usa o estilo Material na variante Normal, própria para interfaces de toque. As cores de papel, tinta e caneta do Rabiska sobrescrevem a paleta Material. O estilo Material do Qt é uma implementação multiplataforma baseada nas diretrizes Google; não é o tema nativo do Android nem implementa automaticamente todo o Material 3 Expressive.
 
 ## Documentação oficial consultada
@@ -130,8 +113,6 @@ Material Design 3 / Material 3 Expressive:
 - [Motion](https://m3.material.io/styles/motion/overview)
 
 Qt 6.12:
-- [Material 3: visão geral e atualizações de 2026](https://m3.material.io/)
-- [Material 3 Expressive: novidades e componentes adaptáveis](https://m3.material.io/blog/2026-wrapped)
 - [Qt 6.12.1 Released](https://www.qt.io/blog/qt-6.12.1-released)
 - [Qt for Android](https://doc.qt.io/qt-6.12/android.html)
 - [Android Platform Notes: Back Key and Back Gesture](https://doc.qt.io/qt-6.12/android-platform-notes.html)
@@ -142,7 +123,6 @@ Qt 6.12:
 - [Material Style for Qt Quick Controls](https://doc.qt.io/qt-6.12/qtquickcontrols-material.html)
 - [Qt Quick Controls Styles](https://doc.qt.io/qt-6.12/qtquickcontrols-styles.html)
 - [QFile and Android content URIs](https://doc.qt.io/qt-6.12/qfile.html)
-- [Qt Quick Dialogs FileDialog](https://doc.qt.io/qt-6/qml-qtquick-dialogs-filedialog.html)
+- [Qt Quick Dialogs FileDialog](https://doc.qt.io/qt-6.12/qml-qtquick-dialogs-filedialog.html)
 - [QSaveFile and direct-write fallback](https://doc.qt.io/qt-6.12/qsavefile.html)
 - [Qt Android deployment and plugin dependency detection](https://doc.qt.io/qt-6.12/android-deploy-qt-tool.html)
-- [Qt Quick Dialogs FileDialog](https://doc.qt.io/qt-6.12/qml-qtquick-dialogs-filedialog.html)

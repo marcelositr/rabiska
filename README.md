@@ -18,9 +18,11 @@ O Rabiska está em desenvolvimento, com foco em Linux desktop. O fluxo principal
 - temas claro e escuro;
 - exportação e importação do conjunto de dados em Markdown.
 
-Ainda não há sincronização, contas, anexos, notificações, versão Android ou pacotes binários oficiais. Linux primeiro, Android depois: a implementação disponível agora é para Linux desktop.
+**Android privado em desenvolvimento:** existe uma trilha de build para APK debug, destinada à instalação manual e testes em aparelhos selecionados. Não é uma versão Android estável ou oficial, não é publicada na Play Store e não oferece sincronização. A compatibilidade e os fluxos de troca de arquivos ainda dependem de validação em aparelho físico.
 
-A especificação funcional está em [`docs/specification.md`](docs/specification.md); decisões técnicas e de produto estão em [`docs/decisions.md`](docs/decisions.md).
+Ainda não há sincronização, contas, anexos, notificações ou pacotes binários oficiais. Linux continua sendo a plataforma estável de desenvolvimento e uso.
+
+A especificação funcional está em [`docs/specification.md`](docs/specification.md); decisões técnicas e de produto estão em [`docs/decisions.md`](docs/decisions.md). A preparação e o checklist Android estão em [`docs/android-private-build.md`](docs/android-private-build.md).
 
 ## Captura
 
@@ -61,7 +63,7 @@ A sintaxe é ASCII e os marcadores estruturais precisam respeitar as regras de p
 
 A linha de captura aparece em Hoje, Mês, Futuro, Índice e Coleção. A Busca é somente consulta e não exibe campo de captura.
 
-## Requisitos
+## Requisitos Linux
 
 - Linux com ambiente gráfico e suporte a Qt Quick.
 - CMake 3.21 ou mais recente.
@@ -108,6 +110,14 @@ sudo cmake --install build
 ```
 
 Para instalar sem privilégios administrativos, configure um prefixo dentro da sua HOME, por exemplo `-DCMAKE_INSTALL_PREFIX="$HOME/.local"`, e execute `cmake --install build` sem `sudo`. O aplicativo instalado é iniciado pelo comando `rabiska`, desde que o diretório `bin` do prefixo esteja no `PATH`.
+
+## Android privado (em desenvolvimento)
+
+O build automatizado produz um APK debug para **armeabi-v7a**, ABI escolhida para o primeiro teste no Samsung Galaxy A01 SM-A015M a partir dos registros do DayMark que observaram o processo Dart em ARM de 32 bits. Isso não afirma que o sistema operacional inteiro seja exclusivamente 32 bits.
+
+O APK é um artefato temporário do GitHub Actions na branch `android/a1-private-apk`, com retenção limitada. A instalação é manual. Não há Play Store, assinatura de release, AAB, sincronização ou promessa de compatibilidade geral. Consulte [o guia de build e validação](docs/android-private-build.md).
+
+O Multilaser M7 3G Plus com Android 8.1/API 27 não atende ao min SDK 28 atual e permanece fora do alvo deste APK. O min SDK não será reduzido para acomodar esse aparelho sem uma decisão técnica separada.
 
 ## Dados, configurações e backup
 

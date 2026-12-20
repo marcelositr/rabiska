@@ -1,43 +1,26 @@
 name: Android private APK
 
 on:
-  workflow_dispatch:
-    inputs:
-      abi:
-        description: ABI confirmada do aparelho (não escolher por suposição)
-        type: choice
-        required: true
-        options:
-          - arm64-v8a
-          - armeabi-v7a
-          - x86_64
-          - x86
+  push:
+    branches:
+      - android/a1-private-apk
 
 permissions:
   contents: read
 
 jobs:
   build-private-apk:
-    name: Build private debug APK (${{ inputs.abi }})
+    name: Build private debug APK (armeabi-v7a)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      QT_ANDROID_ARCH: android_armv7
+      ANDROID_NDK_VERSION: 30.0.16248370
     steps:
       - name: Check out source
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Select Qt Android kit for the confirmed ABI
-        shell: bash
-        run: |
-          case "${{ inputs.abi }}" in
-            arm64-v8a) QT_ANDROID_ARCH=android_arm64_v8a ;;
-            armeabi-v7a) QT_ANDROID_ARCH=android_armv7 ;;
-            x86_64) QT_ANDROID_ARCH=android_x86_64 ;;
-            x86) QT_ANDROID_ARCH=android_x86 ;;
-            *) echo "Unsupported ABI" >&2; exit 2 ;;
-          esac
-          echo "QT_ANDROID_ARCH=$QT_ANDROID_ARCH" >> "$GITHUB_ENV"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6
@@ -60,12 +43,12 @@ jobs:
           dir: ${{ runner.temp }}/Qt
           cache: true
 
-      - name: Install Qt 6.12.1 Android kit
+      - name: Install Qt 6.12.1 Android kit (armeabi-v7a)
         uses: jurplel/install-qt-action@v4
         with:
           version: "6.12.1"
           target: android
-          arch: ${{ env.QT_ANDROID_ARCH }}
+          arch: android_armv7
           dir: ${{ runner.temp }}/Qt
           cache: true
 
@@ -75,7 +58,7 @@ jobs:
           export QT_ANDROID_ROOT="$RUNNER_TEMP/Qt/6.12.1/$QT_ANDROID_ARCH"
           export QT_HOST_PATH="$RUNNER_TEMP/Qt/6.12.1/gcc_64"
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/30.0.16248370"
+          export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK_VERSION"
 
           "$QT_ANDROID_ROOT/bin/qt-cmake" \
             -S . -B build-android -G Ninja \
@@ -88,20 +71,72 @@ jobs:
       - name: Build debug APK
         run: cmake --build build-android --target apk --parallel 2
 
-      - name: Verify APK package
+      - name: Inspect packaged APK
         shell: bash
         run: |
           APK="$(find build-android -type f -name '*.apk' -print -quit)"
           if [ -z "$APK" ]; then
             echo "Debug APK not found" >&2
-            find build-android -type f -name '*.apk' -print
             exit 1
           fi
+
           unzip -t "$APK"
-          if ! unzip -Z1 "$APK" | grep -qi 'qsqlite'; then
+          unzip -Z1 "$APK" | grep -qi 'qsqlite' || {
             echo "Qt QSQLITE driver plugin is missing from the APK." >&2
-            unzip -Z1 "$APK" | grep -Ei 'sqldrivers|qt.*sql' || true
+            exit 1
+          }
+
+          AAPT="$ANDROID_HOME/build-tools/37.0.0/aapt"
+          "$AAPT" dump permissions "$APK" > packaged-permissions.txt
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > packaged-manifest.txt
+          "$AAPT" dump badging "$APK" > packaged-badging.txt
+
+          if grep -Eqi 'READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_MEDIA_(IMAGES|VIDEO|AUDIO|VISUAL_USER_SELECTED)' packaged-permissions.txt; then
+            echo "Unexpected broad storage/media permission found:" >&2
+            cat packaged-permissions.txt >&2
             exit 1
           fi
-          echo "Debug APK and QSQLITE plugin verified: $APK"
-          echo "APK is not uploaded or published by this workflow."
+
+          grep -q 'application-icon' packaged-badging.txt || {
+            echo "Launcher icon missing from packaged APK." >&2
+            cat packaged-badging.txt >&2
+            exit 1
+          }
+
+          grep -q 'ic_rabiska' packaged-manifest.txt || {
+            echo "Expected Rabiska launcher icon reference missing from packaged manifest." >&2
+            exit 1
+          }
+
+          grep -q 'android:windowSoftInputMode.*=0x10' packaged-manifest.txt || {
+            echo "windowSoftInputMode is not adjustResize (0x10)." >&2
+            grep -n 'windowSoftInputMode' packaged-manifest.txt >&2 || true
+            exit 1
+          }
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          manifest = Path("packaged-manifest.txt").read_text()
+          activities = re.findall(r"E: activity\b(.*?)(?=\n\s*E: |\Z)", manifest, re.S)
+          if not activities:
+              raise SystemExit("No activity element found in packaged manifest.")
+          if not any(re.search(r"android:exported[^\n]*=(?:0xffffffff|true)", item) for item in activities):
+              raise SystemExit("No exported=true activity found in packaged manifest.")
+          print("Packaged launcher activity is exported.")
+          PY
+
+          mkdir -p dist
+          cp "$APK" dist/Rabiska-debug-armeabi-v7a.apk
+          sha256sum dist/Rabiska-debug-armeabi-v7a.apk | tee dist/SHA256SUMS
+          echo "APK package inspection passed."
+
+      - name: Upload private debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rabiska-debug-armeabi-v7a-${{ github.sha }}
+          path: |
+            dist/Rabiska-debug-armeabi-v7a.apk
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
