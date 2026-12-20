@@ -726,7 +726,7 @@ ApplicationWindow {
                     Layout.preferredHeight: window.touchLayout ? 48 : theme.captureHeight
                     font.pixelSize: theme.bodySize
                     placeholderText: qsTr("Buscar no texto e nas coleções")
-                    palette.placeholderText: theme.secondaryInk
+                    placeholderTextColor: theme.secondaryInk
                     text: captureController.searchTerm
                     color: theme.ink
                     onTextEdited: captureController.setSearchTerm(text)
@@ -762,6 +762,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.preferredHeight: window.touchLayout ? 48 : theme.captureHeight
                         placeholderText: qsTr("Escreva e aperte Enter")
+                        placeholderTextColor: theme.secondaryInk
                         focus: true
                         selectByMouse: true
                         color: theme.ink
