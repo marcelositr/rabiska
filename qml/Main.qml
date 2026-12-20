@@ -9,8 +9,10 @@ ApplicationWindow {
     objectName: "rabiskaWindow"
     width: 1040
     height: 760
-    minimumWidth: 760
-    minimumHeight: 560
+    minimumWidth: Qt.platform.os === "android" ? 0 : 760
+    minimumHeight: Qt.platform.os === "android" ? 0 : 560
+    property bool touchLayout: Qt.platform.os === "android"
+    property bool compactLayout: width < 600
     visible: true
     title: qsTr("Rabiska")
     color: theme.paper
@@ -44,7 +46,7 @@ ApplicationWindow {
         checkable: true
         checked: captureController.view === destination
         Layout.fillWidth: true
-        Layout.preferredHeight: theme.sidebarItemHeight
+        Layout.preferredHeight: window.touchLayout ? 52 : theme.sidebarItemHeight
         leftPadding: theme.sidebarInset
         rightPadding: theme.space2
         onClicked: captureController.navigate(destination)
@@ -134,6 +136,32 @@ ApplicationWindow {
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("Markdown (*.md)")]
         onAccepted: captureController.importMarkdown(selectedFile.toString())
+    }
+
+    Menu {
+        id: mobileActionsMenu
+
+        MenuItem {
+            text: theme.dark ? qsTr("Tema claro") : qsTr("Tema escuro")
+            onTriggered: themeSettings.mode = theme.dark ? "light" : "dark"
+        }
+        MenuItem {
+            text: qsTr("Importar Markdown")
+            onTriggered: importDialog.open()
+        }
+        MenuItem {
+            text: qsTr("Exportar Markdown")
+            onTriggered: exportDialog.open()
+        }
+        MenuItem {
+            text: qsTr("Desfazer")
+            onTriggered: captureController.undo()
+        }
+        MenuItem {
+            visible: captureController.view === "daily"
+            text: captureController.showingDiscarded ? qsTr("Ocultar descartados") : qsTr("Ver descartados")
+            onTriggered: captureController.toggleDiscarded()
+        }
     }
 
     Dialog {
@@ -302,12 +330,13 @@ ApplicationWindow {
 
     RowLayout {
         anchors.fill: parent
-        anchors.margins: theme.space6
+        anchors.margins: window.compactLayout ? 0 : theme.space6
         spacing: 0
 
         Rectangle {
             Layout.preferredWidth: theme.sidebarWidth
             Layout.fillHeight: true
+            visible: !window.compactLayout
             color: theme.sidebarSurface
 
             ColumnLayout {
@@ -462,20 +491,22 @@ ApplicationWindow {
         Rectangle {
             Layout.fillHeight: true
             width: 1
+            visible: !window.compactLayout
             color: theme.rule
         }
 
         Rectangle {
+            id: mainContent
             Layout.fillWidth: true
             Layout.fillHeight: true
             color: theme.paper
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.leftMargin: theme.pageLeftInset
-                anchors.rightMargin: theme.pageRightInset
-                anchors.topMargin: theme.pageTopInset
-                anchors.bottomMargin: theme.pageBottomInset
+                anchors.leftMargin: window.compactLayout ? 16 : theme.pageLeftInset
+                anchors.rightMargin: window.compactLayout ? 16 : theme.pageRightInset
+                anchors.topMargin: window.compactLayout ? 12 : theme.pageTopInset
+                anchors.bottomMargin: window.compactLayout ? 84 : theme.pageBottomInset
                 spacing: theme.pageSectionGap
 
                 RowLayout {
@@ -520,11 +551,31 @@ ApplicationWindow {
                         onClicked: captureController.nextMonth()
                         palette.buttonText: theme.secondaryInk
                         font.pixelSize: theme.captureSize
+                        implicitWidth: window.touchLayout ? 48 : implicitWidth
+                        implicitHeight: window.touchLayout ? 48 : implicitHeight
                         background: Item {}
 
 
             FocusOverlay {}
         }
+                    }
+                    ToolButton {
+                        id: mobileActionsButton
+                        visible: window.compactLayout
+                        text: "⋮"
+                        Accessible.name: qsTr("Mais ações")
+                        implicitWidth: 48
+                        implicitHeight: 48
+                        font.pixelSize: 24
+                        onClicked: mobileActionsMenu.popup()
+                        background: Item {
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 24
+                                color: mobileActionsButton.down ? theme.rule : "transparent"
+                            }
+                        }
+                    }
                 }
 
                 TextField {
@@ -557,17 +608,18 @@ ApplicationWindow {
                     spacing: 0
                     Label {
                         text: "›"
+                        visible: !window.compactLayout
                         color: theme.secondaryInk
                         font.family: "monospace"
                         font.pixelSize: theme.captureSize
-                        Layout.preferredWidth: theme.dailyMarkerColumn
+                        Layout.preferredWidth: window.compactLayout ? 0 : theme.dailyMarkerColumn
                         horizontalAlignment: Text.AlignRight
                     }
                     TextField {
                         id: captureField
                         objectName: "captureField"
                         Layout.fillWidth: true
-                        Layout.preferredHeight: theme.captureHeight
+                        Layout.preferredHeight: window.touchLayout ? 56 : theme.captureHeight
                         placeholderText: qsTr("Escreva e aperte Enter")
                         focus: true
                         selectByMouse: true
@@ -582,9 +634,11 @@ ApplicationWindow {
                                 color: captureField.activeFocus ? theme.pen : theme.rule
                             }
                         }
+                        onTextEdited: themeSettings.captureDraft = text
                         onAccepted: {
                             if (captureController.capture(text)) {
                                 clear()
+                                themeSettings.captureDraft = ""
                                 captureField.forceActiveFocus()
                             }
                         }
@@ -1030,6 +1084,95 @@ ApplicationWindow {
                     }
                 }
             }
+
+            Rectangle {
+                id: mobileNavigationBar
+                visible: window.compactLayout
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 76
+                color: theme.surface
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    height: 1
+                    color: theme.rule
+                }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.topMargin: 1
+                    spacing: 0
+
+                    Repeater {
+                        model: [
+                            { destination: "daily", label: qsTr("Hoje"), symbol: "⌂" },
+                            { destination: "monthly", label: qsTr("Mês"), symbol: "▦" },
+                            { destination: "future", label: qsTr("Futuro"), symbol: "◷" },
+                            { destination: "index", label: qsTr("Índice"), symbol: "▤" },
+                            { destination: "search", label: qsTr("Busca"), symbol: "⌕" }
+                        ]
+
+                        delegate: ToolButton {
+                            id: navigationButton
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.minimumWidth: 48
+                            checkable: true
+                            checked: captureController.view === modelData.destination
+                            Accessible.name: modelData.label
+                            onClicked: captureController.navigate(modelData.destination)
+                            padding: 2
+
+                            background: Item {
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.top: parent.top
+                                    anchors.topMargin: 7
+                                    width: 56
+                                    height: 30
+                                    radius: 15
+                                    color: theme.pen
+                                    opacity: navigationButton.checked ? 1 : 0
+                                }
+                            }
+
+                            contentItem: Column {
+                                spacing: 1
+                                anchors.centerIn: parent
+
+                                Label {
+                                    width: navigationButton.width
+                                    text: navigationButton.modelData.symbol
+                                    horizontalAlignment: Text.AlignHCenter
+                                    color: navigationButton.checked ? theme.paper : theme.secondaryInk
+                                    font.pixelSize: 21
+                                }
+                                Label {
+                                    width: navigationButton.width
+                                    text: navigationButton.modelData.label
+                                    horizontalAlignment: Text.AlignHCenter
+                                    color: navigationButton.checked ? theme.pen : theme.secondaryInk
+                                    font.pixelSize: 10
+                                    font.weight: navigationButton.checked ? Font.DemiBold : Font.Normal
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    onClosing: function(close) {
+        themeSettings.captureDraft = captureField.text
+        if (window.touchLayout && Qt.inputMethod.visible) {
+            Qt.inputMethod.hide()
+            close.accepted = false
         }
     }
 
@@ -1038,5 +1181,8 @@ ApplicationWindow {
             captureController.refresh()
     }
 
-    Component.onCompleted: captureField.forceActiveFocus()
+    Component.onCompleted: {
+        captureField.text = themeSettings.captureDraft
+        captureField.forceActiveFocus()
+    }
 }
