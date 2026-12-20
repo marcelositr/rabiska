@@ -69,7 +69,10 @@ Localize o APK e valide o pacote:
 APK="$(find "$BUILD_DIR" -type f -path '*/outputs/apk/debug/*.apk' -print -quit)"
 test -n "$APK"
 unzip -t "$APK"
-unzip -Z1 "$APK" | grep -qi 'qsqlite'
+if ! unzip -Z1 "$APK" | grep -qi 'qsqlite'; then
+  echo "Plugin QSQLITE não encontrado no APK." >&2
+  exit 1
+fi
 printf 'APK: %s\n' "$APK"
 ~~~
 
@@ -87,6 +90,15 @@ Na primeira instalação, o Android pode solicitar autorização para instalar a
 ## Dados e troca com Linux
 
 O banco e as configurações ficam no armazenamento privado do aplicativo, nos diretórios fornecidos pelo Android/Qt. A importação e a exportação usam o seletor de documentos do sistema (Storage Access Framework). O arquivo Markdown exportado é a ponte manual entre Android e Linux; não há sincronização em segundo plano.
+
+## Checklist no aparelho
+
+- Com a captura e o teclado virtual abertos, confirmar que o campo de captura continua visível.
+- Digitar um rascunho sem capturar e pressionar Voltar uma vez: o teclado deve fechar, sem fechar o Rabiska nem perder o texto.
+- Abrir o teclado novamente e pressionar Voltar para sair; reabrir o aplicativo e confirmar que o rascunho ainda está no campo.
+- Capturar o rascunho, encerrar e reabrir o aplicativo; confirmar que o registro está no Hoje.
+- Exportar Markdown para um local escolhido pelo seletor Android; depois importar esse arquivo e confirmar o resultado.
+- Alternar tema, favoritos e as cinco visões; confirmar que os dados permanecem após reiniciar o aplicativo.
 
 ## GitHub Actions
 
