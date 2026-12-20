@@ -66,7 +66,7 @@ O alvo apk produz um APK de depuração assinado com a chave de debug local padr
 Localize o APK e valide o pacote:
 
 ~~~sh
-APK="$(find "$BUILD_DIR" -type f -path '*/outputs/apk/debug/*.apk' -print -quit)"
+APK="$(find "$BUILD_DIR" -type f -name '*.apk' -print -quit)"
 test -n "$APK"
 unzip -t "$APK"
 if ! unzip -Z1 "$APK" | grep -qi 'qsqlite'; then
@@ -130,11 +130,13 @@ Material Design 3 / Material 3 Expressive:
 - [Motion](https://m3.material.io/styles/motion/overview)
 
 Qt 6.12:
+- [Material 3: visão geral e atualizações de 2026](https://m3.material.io/)
+- [Material 3 Expressive: novidades e componentes adaptáveis](https://m3.material.io/blog/2026-wrapped)
 - [Qt 6.12.1 Released](https://www.qt.io/blog/qt-6.12.1-released)
 - [Qt for Android](https://doc.qt.io/qt-6.12/android.html)
 - [Android Platform Notes: Back Key and Back Gesture](https://doc.qt.io/qt-6.12/android-platform-notes.html)
 - [Qt for Android Prerequisites](https://doc.qt.io/qt-6.12/android-configure-dev-environment.html)
-- [Qt 6.12 Android platform and ABI support](https://doc.qt.io/qt-6/supported-platforms.html)
+- [Qt 6.12 Android platform and ABI support](https://doc.qt.io/qt-6.12/supported-platforms.html)
 - [Building Qt for Android Projects from Command Line](https://doc.qt.io/qt-6.12/android-building-projects-from-commandline.html)
 - [Deploying an Application on Android](https://doc.qt.io/qt-6.12/deployment-android.html)
 - [Material Style for Qt Quick Controls](https://doc.qt.io/qt-6.12/qtquickcontrols-material.html)
