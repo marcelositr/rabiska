@@ -1,0 +1,102 @@
+# Build Android privado
+
+Esta é a trilha de build local da A1. O APK é de depuração, para instalação manual no próprio aparelho. Não há publicação, AAB, assinatura de release, serviço remoto ou upload do APK para o GitHub Actions.
+
+## Toolchain fixada
+
+- Qt **6.12.1**, com o kit Android correspondente à ABI confirmada do aparelho e o kit host Linux **gcc_64**.
+- Android SDK Platform **37.0** e Build Tools **37.0.0**.
+- Android NDK **27.2.12479018** (r27c).
+- JDK **21**. O Qt 6.12 usa Gradle **9.5.1** e Android Gradle Plugin **9.2.1** no empacotamento.
+- API mínima do aplicativo: **28** (Android 9); compile SDK **37.0** e target SDK **37**.
+
+A documentação de Qt 6.12 lista as ABIs suportadas: arm64-v8a, armeabi-v7a, x86_64 e x86. **Não escolha uma ABI por suposição.** Confirme primeiro o modelo, a versão do Android e a arquitetura do aparelho; depois use o kit Qt que corresponda ao ABI.
+
+| ABI Android | Nome do kit Qt |
+| --- | --- |
+| arm64-v8a | android_arm64_v8a |
+| armeabi-v7a | android_armv7 |
+| x86_64 | android_x86_64 |
+| x86 | android_x86 |
+
+## Preparar o ambiente
+
+Instale pelo Qt Online Installer o Qt 6.12.1 para Linux desktop (gcc_64) e o kit Android exato da ABI confirmada. Instale também JDK 21 e Android SDK Command-line Tools.
+
+Com o SDK instalado em $HOME/Android/Sdk, instale os componentes fixados:
+
+~~~sh
+sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.2.12479018"
+~~~
+
+Defina os caminhos. Substitua o valor de QT_ANDROID_KIT pelo kit que corresponde à arquitetura confirmada; não copie um exemplo sem conferir o aparelho:
+
+~~~sh
+export QT_VERSION=6.12.1
+export QT_ROOT="$HOME/Qt"
+export QT_HOST_PATH="$QT_ROOT/$QT_VERSION/gcc_64"
+export QT_ANDROID_KIT="android_<kit-da-ABI-confirmada>"
+export QT_ANDROID_ROOT="$QT_ROOT/$QT_VERSION/$QT_ANDROID_KIT"
+export ANDROID_SDK_ROOT="$HOME/Android/Sdk"
+export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+~~~
+
+Garanta que JAVA_HOME aponte para o JDK 21 e que $JAVA_HOME/bin e $ANDROID_SDK_ROOT/platform-tools estejam no PATH.
+
+## Configurar e gerar o APK
+
+Execute na raiz do repositório:
+
+~~~sh
+BUILD_DIR="build-android-$QT_ANDROID_KIT"
+
+"$QT_ANDROID_ROOT/bin/qt-cmake" \
+  -S . -B "$BUILD_DIR" -G Ninja \
+  -DCMAKE_BUILD_TYPE=Debug \
+  -DBUILD_TESTING=OFF \
+  -DQT_HOST_PATH="$QT_HOST_PATH" \
+  -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
+  -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT"
+
+cmake --build "$BUILD_DIR" --target apk --parallel
+~~~
+
+O alvo apk produz um APK de depuração assinado com a chave de debug local padrão do Android/Gradle. Não configure QT_ANDROID_SIGN_APK, keystore de release nem alvo aab.
+
+Localize o APK e valide o pacote:
+
+~~~sh
+APK="$(find "$BUILD_DIR" -type f -path '*/outputs/apk/debug/*.apk' -print -quit)"
+test -n "$APK"
+unzip -t "$APK"
+printf 'APK: %s\n' "$APK"
+~~~
+
+## Instalar manualmente
+
+Ative a depuração USB no aparelho, conecte-o e confira que o ADB o reconhece:
+
+~~~sh
+adb devices
+adb install -r "$APK"
+~~~
+
+Na primeira instalação, o Android pode solicitar autorização para instalar aplicativos provenientes do gerenciador de arquivos ou da origem usada para abrir o APK. Não é necessário publicar nem registrar uma conta de desenvolvedor.
+
+## Dados e troca com Linux
+
+O banco e as configurações ficam no armazenamento privado do aplicativo, nos diretórios fornecidos pelo Android/Qt. A importação e a exportação usam o seletor de documentos do sistema (Storage Access Framework). O arquivo Markdown exportado é a ponte manual entre Android e Linux; não há sincronização em segundo plano.
+
+## GitHub Actions
+
+.github/workflows/android.yml é separado do CI Linux e só executa por workflow_dispatch. A ABI é uma entrada obrigatória, sem valor padrão. O job compila e verifica o APK no runner, mas não publica nem envia o APK como artefato. Para obter o arquivo privado para o aparelho, faça o build local e a instalação manual acima.
+
+## Documentação oficial consultada
+
+- [Qt 6.12.1 Released](https://www.qt.io/blog/qt-6.12.1-released)
+- [Qt for Android](https://doc.qt.io/qt-6/android.html)
+- [Qt for Android Prerequisites](https://doc.qt.io/qt-6/android-configure-dev-environment.html)
+- [Building Qt for Android Projects from Command Line](https://doc.qt.io/qt-6/android-building-projects-from-commandline.html)
+- [Deploying an Application on Android](https://doc.qt.io/qt-6/deployment-android.html)
+- [Material Style for Qt Quick Controls](https://doc.qt.io/qt-6/qtquickcontrols-material.html)
+- [Qt Quick Controls Styles](https://doc.qt.io/qt-6/qtquickcontrols-styles.html)
