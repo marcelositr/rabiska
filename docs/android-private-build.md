@@ -35,13 +35,13 @@ O workflow falha se qualquer verificação abaixo não passar:
 
 - Integridade ZIP do pacote.
 - Plugin Qt SQL **QSQLITE** presente no APK.
-- Manifesto empacotado sem permissões amplas de armazenamento ou acesso geral à mídia (`READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE` e permissões `READ_MEDIA_*`).
+- Manifesto empacotado sem permissões amplas de armazenamento ou acesso geral à mídia (`READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE` e permissões `READ_MEDIA_*`). O manifesto usa `tools:node="remove"` para excluir `WRITE_EXTERNAL_STORAGE`, que pode ser herdada dos metadados de dependência do Qt Core.
 - Ícone de launcher presente no pacote e referência `ic_rabiska` no manifesto.
 - `android:windowSoftInputMode="adjustResize"` presente no manifesto compilado.
 - Pelo menos uma Activity exportada, necessária para o launcher.
 - SHA-256 calculado para o APK final.
 
-O manifesto-fonte em `android/AndroidManifest.xml` usa o seletor SAF e não declara permissões amplas de armazenamento. A validação automatizada usa `aapt` no APK já empacotado, porque o Qt pode acrescentar metadados durante o deploy.
+O manifesto-fonte em `android/AndroidManifest.xml` usa o seletor SAF e remove explicitamente `WRITE_EXTERNAL_STORAGE` durante a fusão dos manifestos. O Qt pode inserir essa permissão automaticamente a partir das dependências do módulo; a regra de remoção preserva as demais permissões padrão. A validação automatizada usa `aapt` no APK já empacotado, porque o Qt e o Gradle podem acrescentar metadados durante o deploy.
 
 ## Instalação manual
 
