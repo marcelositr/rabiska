@@ -108,6 +108,12 @@ public:
         emit captureDraftChanged();
     }
 
+    Q_INVOKABLE void persistCaptureDraft(const QString &draft)
+    {
+        setCaptureDraft(draft);
+        m_settings.sync();
+    }
+
     void setMode(const QString &mode)
     {
         const QString normalized = mode == QStringLiteral("dark")

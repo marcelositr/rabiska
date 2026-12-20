@@ -108,6 +108,16 @@ ApplicationWindow {
         }
     }
 
+    Shortcut {
+        sequences: ["Back"]
+        context: Qt.WindowShortcut
+        enabled: window.touchLayout && Qt.inputMethod.visible
+        onActivated: {
+            themeSettings.persistCaptureDraft(captureField.text)
+            Qt.inputMethod.hide()
+        }
+    }
+
     function refreshIndexRows() {
         if (captureController.view !== "index")
             return
@@ -175,7 +185,7 @@ ApplicationWindow {
         id: scheduleDialog
         objectName: "scheduleDialog"
         modal: true
-        width: 420
+        width: window.compactLayout ? Math.min(420, window.width - 32) : 420
         padding: theme.space4
         anchors.centerIn: Overlay.overlay
         standardButtons: Dialog.NoButton
@@ -200,7 +210,7 @@ ApplicationWindow {
                 id: scheduleField
                 objectName: "scheduleField"
                 Layout.fillWidth: true
-                Layout.preferredHeight: theme.captureHeight
+                Layout.preferredHeight: window.touchLayout ? 56 : theme.captureHeight
                 placeholderText: qsTr("2027-02 ou 2027-02-14")
                 selectByMouse: true
                 color: theme.ink
@@ -646,7 +656,7 @@ ApplicationWindow {
                         onAccepted: {
                             if (captureController.capture(text)) {
                                 clear()
-                                themeSettings.captureDraft = ""
+                                themeSettings.persistCaptureDraft("")
                                 captureField.forceActiveFocus()
                             }
                         }
@@ -727,7 +737,7 @@ ApplicationWindow {
                         required property var modelData
                         objectName: modelData.type === "section" ? "indexSectionDelegate" : "indexEntryDelegate"
                         width: indexList.width
-                        height: modelData.type === "section" ? 28 : theme.indexRowHeight
+                        height: modelData.type === "section" ? 32 : (window.touchLayout ? 56 : theme.indexRowHeight)
 
                         Label {
                             anchors.left: parent.left
@@ -758,6 +768,8 @@ ApplicationWindow {
 
                             ToolButton {
                                 Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.minimumHeight: window.touchLayout ? 48 : 40
                                 text: modelData.type === "month"
                                       ? "▦ " + String(modelData.name || "")
                                       : modelData.type === "collection"
@@ -795,10 +807,10 @@ ApplicationWindow {
                             }
 
                             Item {
-                                Layout.preferredWidth: 28
-                                Layout.minimumWidth: 28
-                                Layout.maximumWidth: 28
-                                Layout.preferredHeight: theme.indexRowHeight
+                                Layout.preferredWidth: window.touchLayout ? 48 : 28
+                                Layout.minimumWidth: window.touchLayout ? 48 : 28
+                                Layout.maximumWidth: window.touchLayout ? 48 : 28
+                                Layout.preferredHeight: window.touchLayout ? 56 : theme.indexRowHeight
 
                                 ToolButton {
                                     anchors.fill: parent
@@ -858,7 +870,9 @@ ApplicationWindow {
                                 window.activeEntryEditor = null
                         }
                         width: entryList.width
-                        height: modelData.is_ghost === true ? theme.ghostLineHeight : Math.max(theme.lineHeight, rowEditor.contentHeight + 8)
+                        height: modelData.is_ghost === true
+                            ? (window.touchLayout ? 52 : theme.ghostLineHeight)
+                            : Math.max(window.touchLayout ? 52 : theme.lineHeight, rowEditor.contentHeight + 8)
 
                         HoverHandler { id: rowHover }
 
@@ -1008,7 +1022,9 @@ ApplicationWindow {
                             }
                             ToolButton {
                                 id: scheduleAction
-                                opacity: rowHover.hovered || rowEditor.activeFocus || activeFocus ? 1.0 : 0.20
+                                Layout.preferredWidth: window.touchLayout ? 48 : implicitWidth
+                                Layout.preferredHeight: window.touchLayout ? 48 : implicitHeight
+                                opacity: window.touchLayout ? 1.0 : rowHover.hovered || rowEditor.activeFocus || activeFocus ? 1.0 : 0.20
                                 Accessible.name: qsTr("Agendar esta linha")
                                 text: ">"
                                 enabled: modelData.status !== 2
@@ -1028,8 +1044,10 @@ ApplicationWindow {
         }
                             ToolButton {
                                 id: discardAction
+                                Layout.preferredWidth: window.touchLayout ? 48 : implicitWidth
+                                Layout.preferredHeight: window.touchLayout ? 48 : implicitHeight
                                 enabled: modelData.status !== 2
-                                opacity: rowHover.hovered || rowEditor.activeFocus || activeFocus ? 1.0 : 0.20
+                                opacity: window.touchLayout ? 1.0 : rowHover.hovered || rowEditor.activeFocus || activeFocus ? 1.0 : 0.20
                                 Accessible.name: qsTr("Descartar esta linha")
                                 text: "×"
                                 onClicked: captureController.discard(modelData.id)
@@ -1184,16 +1202,15 @@ ApplicationWindow {
     }
 
     onClosing: function(close) {
-        themeSettings.captureDraft = captureField.text
-        if (window.touchLayout && Qt.inputMethod.visible) {
-            Qt.inputMethod.hide()
-            close.accepted = false
-        }
+        themeSettings.persistCaptureDraft(captureField.text)
     }
 
     onActiveChanged: {
-        if (active)
+        if (active) {
             captureController.refresh()
+        } else if (window.touchLayout) {
+            themeSettings.persistCaptureDraft(captureField.text)
+        }
     }
 
     Component.onCompleted: {
