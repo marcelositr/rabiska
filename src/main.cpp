@@ -10,6 +10,7 @@
 #include <QQmlContext>
 #include <QSettings>
 #include <QTimer>
+#include <QEventLoop>
 #include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QDir>
@@ -142,11 +143,13 @@ int main(int argc, char *argv[])
     QQuickStyle::setStyle(QStringLiteral("Material"));
 #endif
     const bool smokeMode = qEnvironmentVariable("RABISKA_CI_SMOKE") == QStringLiteral("1");
+    const bool visualCaptureMode = qEnvironmentVariable("RABISKA_CI_VISUALS") == QStringLiteral("1");
+    const bool isolatedMode = smokeMode || visualCaptureMode;
     if (smokeMode)
         qInstallMessageHandler(smokeMessageHandler);
     std::unique_ptr<QTemporaryDir> smokeDirectory;
 
-    if (smokeMode) {
+    if (isolatedMode) {
         smokeDirectory = std::make_unique<QTemporaryDir>();
         if (!smokeDirectory->isValid()) {
             std::fprintf(stderr, "SMOKE FAILURE: não foi possível criar o diretório temporário.\n");
@@ -176,7 +179,7 @@ int main(int argc, char *argv[])
     QGuiApplication::setApplicationName(QStringLiteral("Rabiska"));
     QGuiApplication::setDesktopFileName(QStringLiteral("io.github.marcelositr.Rabiska"));
 
-    if (smokeMode) {
+    if (isolatedMode) {
         const QString settingsPath = QSettings().fileName();
         if (!settingsPath.startsWith(smokeDirectory->path() + QLatin1Char('/'))) {
             std::fprintf(stderr, "SMOKE FAILURE: QSettings não está isolado no diretório temporário.\n");
@@ -186,7 +189,7 @@ int main(int argc, char *argv[])
 
     ThemeSettings themeSettings;
     CollectionFavorites collectionFavorites;
-    const QString databasePath = smokeMode
+    const QString databasePath = isolatedMode
         ? smokeDirectory->filePath(QStringLiteral("database/rabiska.sqlite"))
         : QString();
     CaptureController controller(nullptr, databasePath);
@@ -202,6 +205,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("captureController"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("themeSettings"), &themeSettings);
     engine.rootContext()->setContextProperty(QStringLiteral("collectionFavorites"), &collectionFavorites);
+    engine.rootContext()->setContextProperty(QStringLiteral("visualTestMode"), visualCaptureMode);
     QObject::connect(
         &engine,
         &QQmlApplicationEngine::objectCreationFailed,
@@ -210,6 +214,91 @@ int main(int argc, char *argv[])
         Qt::QueuedConnection);
 
     engine.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
+
+    if (visualCaptureMode) {
+        QTimer::singleShot(500, &app, [&] {
+            if (engine.rootObjects().isEmpty()) {
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: janela QML não foi criada.\n");
+                app.exit(83);
+                return;
+            }
+
+            QObject *rootObject = engine.rootObjects().first();
+            auto *renderedWindow = qobject_cast<QQuickWindow *>(rootObject);
+            if (!renderedWindow) {
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: raiz QML não é uma janela.\n");
+                app.exit(84);
+                return;
+            }
+
+            rootObject->setProperty("width", 360);
+            rootObject->setProperty("height", 760);
+            QCoreApplication::processEvents();
+
+            const QString outputPath = qEnvironmentVariable(
+                "RABISKA_VISUAL_OUTPUT",
+                QDir::currentPath() + QStringLiteral("/rabiska-visuals"));
+            if (!QDir().mkpath(outputPath)) {
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível criar a pasta de saída.\n");
+                app.exit(85);
+                return;
+            }
+
+            auto settleFrame = [] {
+                QEventLoop loop;
+                QTimer::singleShot(240, &loop, &QEventLoop::quit);
+                loop.exec();
+                QCoreApplication::processEvents();
+            };
+
+            auto saveFrame = [&](const QString &fileName) {
+                QImage frame = renderedWindow->grabWindow();
+                if (frame.isNull()) {
+                    std::fprintf(stderr, "VISUAL CAPTURE FAILURE: grabWindow retornou imagem vazia.\n");
+                    return false;
+                }
+
+                const QSize sourceSize = frame.size();
+                if (frame.size() != QSize(720, 1520)) {
+                    frame = frame.scaled(QSize(720, 1520), Qt::IgnoreAspectRatio,
+                                         Qt::SmoothTransformation);
+                }
+
+                const QString filePath = QDir(outputPath).filePath(fileName);
+                if (!frame.save(filePath)) {
+                    std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível salvar %s.\n",
+                                 filePath.toLocal8Bit().constData());
+                    return false;
+                }
+
+                std::fprintf(stdout, "VISUAL SNAPSHOT: %s %dx%d (source %dx%d)\n",
+                             filePath.toLocal8Bit().constData(),
+                             frame.width(), frame.height(), sourceSize.width(), sourceSize.height());
+                return true;
+            };
+
+            bool ok = true;
+            themeSettings.setMode(QStringLiteral("light"));
+            controller.navigate(QStringLiteral("daily"));
+            settleFrame();
+            ok = saveFrame(QStringLiteral("Hoje-Claro.png")) && ok;
+
+            controller.navigate(QStringLiteral("search"));
+            settleFrame();
+            ok = saveFrame(QStringLiteral("Busca-Claro.png")) && ok;
+
+            themeSettings.setMode(QStringLiteral("dark"));
+            controller.navigate(QStringLiteral("daily"));
+            settleFrame();
+            ok = saveFrame(QStringLiteral("Hoje-Escuro.png")) && ok;
+
+            controller.navigate(QStringLiteral("search"));
+            settleFrame();
+            ok = saveFrame(QStringLiteral("Busca-Escuro.png")) && ok;
+
+            app.exit(ok ? 0 : 86);
+        });
+    }
 
     QTimer smokePoller;
     QElapsedTimer smokeElapsed;

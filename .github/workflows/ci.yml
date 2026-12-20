@@ -45,6 +45,7 @@ jobs:
             libqt6sql6-sqlite \
             qml6-module-qtquick \
             qml6-module-qtquick-controls \
+            qml6-module-qtquick-controls-material \
             qml6-module-qtquick-layouts \
             qml6-module-qtquick-dialogs \
             qml6-module-qtquick-templates \
@@ -75,6 +76,27 @@ jobs:
           test -f "$RUNNER_TEMP/rabiska-prefix/share/applications/io.github.marcelositr.Rabiska.desktop"
           test -f "$RUNNER_TEMP/rabiska-prefix/share/icons/hicolor/scalable/apps/io.github.marcelositr.Rabiska.svg"
           test -f "$RUNNER_TEMP/rabiska-prefix/share/metainfo/io.github.marcelositr.Rabiska.metainfo.xml"
+
+      - name: Capture mobile visual snapshots
+        if: github.ref == 'refs/heads/android/a1-mobile-visual-polish'
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+          QT_QUICK_CONTROLS_STYLE: Material
+          QT_QUICK_CONTROLS_MATERIAL_VARIANT: Normal
+          QT_SCALE_FACTOR: "2"
+          RABISKA_CI_VISUALS: "1"
+          RABISKA_VISUAL_OUTPUT: ${{ runner.temp }}/rabiska-visuals
+        run: "$RUNNER_TEMP/rabiska-prefix/bin/rabiska"
+
+      - name: Upload mobile visual snapshots
+        if: always() && github.ref == 'refs/heads/android/a1-mobile-visual-polish'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rabiska-mobile-visuals-${{ github.sha }}
+          path: ${{ runner.temp }}/rabiska-visuals/*.png
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Smoke test installed QML application
         env:

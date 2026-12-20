@@ -10,9 +10,9 @@ ApplicationWindow {
     objectName: "rabiskaWindow"
     width: 1040
     height: 760
-    minimumWidth: Qt.platform.os === "android" ? 0 : 760
-    minimumHeight: Qt.platform.os === "android" ? 0 : 560
-    property bool touchLayout: Qt.platform.os === "android"
+    minimumWidth: (Qt.platform.os === "android" || visualTestMode) ? 0 : 760
+    minimumHeight: (Qt.platform.os === "android" || visualTestMode) ? 0 : 560
+    property bool touchLayout: Qt.platform.os === "android" || visualTestMode
     property bool compactLayout: width < 600
     visible: true
     title: qsTr("Rabiska")
@@ -33,6 +33,79 @@ ApplicationWindow {
         border.width: parent && parent.activeFocus ? 2 : 0
         radius: 2
         z: 1000
+    }
+
+    // Drawn geometry keeps navigation glyphs identical across Android fonts and locales.
+    component NavigationGlyph: Canvas {
+        property string destination: "daily"
+        property color tint: theme.secondaryInk
+
+        onDestinationChanged: requestPaint()
+        onTintChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            ctx.strokeStyle = tint
+            ctx.lineWidth = 1.8
+            ctx.lineCap = "round"
+            ctx.lineJoin = "round"
+            ctx.beginPath()
+
+            if (destination === "daily") {
+                ctx.moveTo(3, 10)
+                ctx.lineTo(12, 3)
+                ctx.lineTo(21, 10)
+                ctx.moveTo(6, 9)
+                ctx.lineTo(6, 20)
+                ctx.lineTo(10, 20)
+                ctx.lineTo(10, 14)
+                ctx.lineTo(14, 14)
+                ctx.lineTo(14, 20)
+                ctx.lineTo(18, 20)
+                ctx.lineTo(18, 9)
+            } else if (destination === "monthly") {
+                ctx.rect(4, 5, 16, 16)
+                ctx.moveTo(4, 9)
+                ctx.lineTo(20, 9)
+                ctx.moveTo(8, 3)
+                ctx.lineTo(8, 7)
+                ctx.moveTo(16, 3)
+                ctx.lineTo(16, 7)
+                ctx.moveTo(8, 13)
+                ctx.lineTo(10, 13)
+                ctx.moveTo(14, 13)
+                ctx.lineTo(16, 13)
+                ctx.moveTo(8, 17)
+                ctx.lineTo(10, 17)
+                ctx.moveTo(14, 17)
+                ctx.lineTo(16, 17)
+            } else if (destination === "future") {
+                ctx.arc(12, 12, 8, 0, Math.PI * 2, false)
+                ctx.moveTo(12, 7)
+                ctx.lineTo(12, 12)
+                ctx.lineTo(16, 14)
+            } else if (destination === "index") {
+                ctx.moveTo(5, 4)
+                ctx.lineTo(5, 20)
+                ctx.lineTo(19, 20)
+                ctx.lineTo(19, 4)
+                ctx.moveTo(9, 8)
+                ctx.lineTo(16, 8)
+                ctx.moveTo(9, 12)
+                ctx.lineTo(16, 12)
+                ctx.moveTo(9, 16)
+                ctx.lineTo(14, 16)
+            } else if (destination === "search") {
+                ctx.arc(10.5, 10.5, 6.5, 0, Math.PI * 2, false)
+                ctx.moveTo(15.5, 15.5)
+                ctx.lineTo(21, 21)
+            }
+
+            ctx.stroke()
+        }
     }
 
     palette.window: theme.paper
@@ -83,6 +156,45 @@ ApplicationWindow {
 
     property var indexRows: []
     property var activeEntryEditor: null
+
+    function compactDateLabel(value) {
+        const text = String(value)
+        const separator = text.indexOf(", ")
+        if (separator < 0)
+            return text
+
+        const weekday = text.slice(0, separator)
+        const dateParts = text.slice(separator + 2).split(" de ")
+        if (dateParts.length < 3)
+            return text
+
+        const weekdays = {
+            "domingo": "dom.",
+            "segunda-feira": "seg.",
+            "terça-feira": "ter.",
+            "quarta-feira": "qua.",
+            "quinta-feira": "qui.",
+            "sexta-feira": "sex.",
+            "sábado": "sáb."
+        }
+        const months = {
+            "janeiro": "jan.",
+            "fevereiro": "fev.",
+            "março": "mar.",
+            "abril": "abr.",
+            "maio": "mai.",
+            "junho": "jun.",
+            "julho": "jul.",
+            "agosto": "ago.",
+            "setembro": "set.",
+            "outubro": "out.",
+            "novembro": "nov.",
+            "dezembro": "dez."
+        }
+
+        return (weekdays[weekday] || weekday) + ", " + dateParts[0]
+            + " " + (months[dateParts[1]] || dateParts[1])
+    }
 
     Shortcut {
         sequence: "Ctrl+L"
@@ -531,7 +643,7 @@ ApplicationWindow {
                 anchors.leftMargin: window.compactLayout ? 16 : theme.pageLeftInset
                 anchors.rightMargin: window.compactLayout ? 16 : theme.pageRightInset
                 anchors.topMargin: window.compactLayout ? 12 : theme.pageTopInset
-                anchors.bottomMargin: window.compactLayout ? 88 : theme.pageBottomInset
+                anchors.bottomMargin: window.compactLayout ? 96 : theme.pageBottomInset
                 spacing: theme.pageSectionGap
 
                 RowLayout {
@@ -542,7 +654,9 @@ ApplicationWindow {
                         color: theme.ink
                         text: {
                             if (captureController.view === "daily")
-                                return captureController.todayLabel
+                                return window.compactLayout
+                                    ? window.compactDateLabel(captureController.todayLabel)
+                                    : captureController.todayLabel
                             if (captureController.view === "monthly")
                                 return captureController.monthLabel
                             if (captureController.view === "future")
@@ -554,7 +668,7 @@ ApplicationWindow {
                             const items = captureController.entries
                             return items.length > 0 ? "#" + items[0].collection : qsTr("Coleção")
                         }
-                        font.pixelSize: theme.titleSize
+                        font.pixelSize: window.compactLayout ? 20 : theme.titleSize
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                         maximumLineCount: 1
@@ -609,9 +723,10 @@ ApplicationWindow {
                     objectName: "searchField"
                     Layout.fillWidth: true
                     visible: captureController.view === "search"
-                    Layout.preferredHeight: theme.captureHeight
+                    Layout.preferredHeight: window.touchLayout ? 48 : theme.captureHeight
                     font.pixelSize: theme.bodySize
                     placeholderText: qsTr("Buscar no texto e nas coleções")
+                    palette.placeholderText: theme.secondaryInk
                     text: captureController.searchTerm
                     color: theme.ink
                     onTextEdited: captureController.setSearchTerm(text)
@@ -645,11 +760,18 @@ ApplicationWindow {
                         id: captureField
                         objectName: "captureField"
                         Layout.fillWidth: true
-                        Layout.preferredHeight: window.touchLayout ? 56 : theme.captureHeight
+                        Layout.preferredHeight: window.touchLayout ? 48 : theme.captureHeight
                         placeholderText: qsTr("Escreva e aperte Enter")
                         focus: true
                         selectByMouse: true
                         color: theme.ink
+                        palette.placeholderText: theme.secondaryInk
+                        horizontalAlignment: TextInput.AlignLeft
+                        verticalAlignment: TextInput.AlignBottom
+                        leftPadding: 0
+                        rightPadding: 0
+                        topPadding: 0
+                        bottomPadding: 8
                         font.pixelSize: theme.captureSize
                         background: Item {
                             Rectangle {
@@ -667,6 +789,34 @@ ApplicationWindow {
                                 themeSettings.persistCaptureDraft("")
                                 captureField.forceActiveFocus()
                             }
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: visible ? 48 : 0
+                    Layout.preferredHeight: visible ? 48 : 0
+                    visible: captureController.view !== "monthly" &&
+                             (captureController.view === "index" ? window.indexRows.length === 0 : captureController.entries.length === 0)
+                    objectName: "emptyStateLabel"
+                    text: captureController.view === "search"
+                          ? (captureController.searchTerm.trim().length > 0
+                             ? qsTr("Nada encontrado.")
+                             : qsTr("Digite algo para buscar."))
+                          : qsTr("Nada aqui ainda. Rabiska a primeira linha.")
+                    color: theme.secondaryInk
+                    font.pixelSize: theme.bodySize
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    wrapMode: Text.WordWrap
+                    background: Item {
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            height: 1
+                            color: theme.rule
                         }
                     }
                 }
@@ -1069,22 +1219,7 @@ ApplicationWindow {
                     }
                 }
 
-                Label {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    visible: captureController.view !== "monthly" &&
-                             (captureController.view === "index" ? window.indexRows.length === 0 : captureController.entries.length === 0)
-                    objectName: "emptyStateLabel"
-                    text: captureController.view === "search"
-                          ? (captureController.searchTerm.trim().length > 0
-                             ? qsTr("Nada encontrado.")
-                             : qsTr("Digite algo para buscar."))
-                          : qsTr("Nada aqui ainda. Rabiska a primeira linha.")
-                    color: theme.secondaryInk
-                    font.pixelSize: theme.bodySize
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
+
 
                 Label {
                     Layout.fillWidth: true
@@ -1125,7 +1260,7 @@ ApplicationWindow {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                height: 80
+                height: 88
                 color: theme.surface
 
                 Rectangle {
@@ -1143,11 +1278,11 @@ ApplicationWindow {
 
                     Repeater {
                         model: [
-                            { destination: "daily", label: qsTr("Hoje"), symbol: "⌂" },
-                            { destination: "monthly", label: qsTr("Mês"), symbol: "▦" },
-                            { destination: "future", label: qsTr("Futuro"), symbol: "◷" },
-                            { destination: "index", label: qsTr("Índice"), symbol: "▤" },
-                            { destination: "search", label: qsTr("Busca"), symbol: "⌕" }
+                            { destination: "daily", label: qsTr("Hoje") },
+                            { destination: "monthly", label: qsTr("Mês") },
+                            { destination: "future", label: qsTr("Futuro") },
+                            { destination: "index", label: qsTr("Índice") },
+                            { destination: "search", label: qsTr("Busca") }
                         ]
 
                         delegate: ToolButton {
@@ -1156,20 +1291,21 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             Layout.minimumWidth: 48
+                            Layout.minimumHeight: 48
                             checkable: true
                             checked: captureController.view === modelData.destination
                             Accessible.name: modelData.label
                             onClicked: captureController.navigate(modelData.destination)
-                            padding: 2
+                            padding: 0
 
                             background: Item {
                                 Rectangle {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    anchors.top: parent.top
-                                    anchors.topMargin: 7
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.verticalCenterOffset: -10
                                     width: 56
-                                    height: 30
-                                    radius: 15
+                                    height: 32
+                                    radius: 16
                                     color: theme.pen
                                     opacity: navigationButton.checked ? 1 : 0
 
@@ -1183,20 +1319,28 @@ ApplicationWindow {
                             }
 
                             contentItem: Column {
-                                spacing: 1
                                 anchors.centerIn: parent
+                                spacing: 4
+
+                                Item {
+                                    width: navigationButton.width
+                                    height: 32
+
+                                    NavigationGlyph {
+                                        anchors.centerIn: parent
+                                        width: 24
+                                        height: 24
+                                        destination: navigationButton.modelData.destination
+                                        tint: navigationButton.checked ? theme.paper : theme.secondaryInk
+                                    }
+                                }
 
                                 Label {
                                     width: navigationButton.width
-                                    text: navigationButton.modelData.symbol
-                                    horizontalAlignment: Text.AlignHCenter
-                                    color: navigationButton.checked ? theme.paper : theme.secondaryInk
-                                    font.pixelSize: 21
-                                }
-                                Label {
-                                    width: navigationButton.width
+                                    height: 16
                                     text: navigationButton.modelData.label
                                     horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
                                     color: navigationButton.checked ? theme.pen : theme.secondaryInk
                                     font.pixelSize: 12
                                     font.weight: navigationButton.checked ? Font.DemiBold : Font.Normal
