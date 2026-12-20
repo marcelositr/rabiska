@@ -21,6 +21,8 @@ QtObject {
     readonly property int utilitySize: 12
     readonly property int metadataSize: 11
     readonly property int calendarSize: 12
+    readonly property int sectionSize: 16
+    readonly property string monoFamily: "monospace"
 
     // Espaçamentos, sempre em múltiplos de 4
     readonly property int space1: 4
@@ -35,6 +37,8 @@ QtObject {
     readonly property int sidebarInset: 16
     readonly property int sidebarItemHeight: 40
     readonly property int sidebarGap: 4
+    readonly property int sidebarLabelInset: 10
+    readonly property int utilityButtonHeight: 36
     readonly property int pageLeftInset: 32
     readonly property int pageRightInset: 32
     readonly property int pageTopInset: 24
@@ -47,6 +51,23 @@ QtObject {
     readonly property int dailyMarkerColumn: 52
     readonly property int markerTextGap: 4
     readonly property int markerWidth: 48
+    readonly property int markerColumnGap: 8
+    readonly property int statusColumnWidth: 88
+    readonly property int statusBadgeGap: 4
+    readonly property int collectionColumnWidth: 116
+    readonly property int destinationColumnWidth: 132
+    readonly property int editorHorizontalPadding: 0
+    readonly property int editorVerticalPadding: 0
+    readonly property int editorLineHeight: 40
+    readonly property int focusLineWidth: 2
+    readonly property int separatorWidth: 1
+    readonly property int dialogWidth: 480
+    readonly property int dialogInset: 16
+    readonly property int dialogVerticalPadding: 48
+    readonly property int dialogBorderWidth: 1
+    readonly property int dialogRadius: 3
+    readonly property int shortcutKeyWidth: 88
+    readonly property int shortcutRowGap: 6
     readonly property int calendarCellHeight: 36
     readonly property int calendarHeight: 216
     readonly property int calendarDayDiameter: 28
