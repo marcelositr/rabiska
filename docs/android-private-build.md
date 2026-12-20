@@ -8,13 +8,13 @@ Esta é a trilha de build privada A1. O objetivo é gerar um APK de depuração 
 - Android: 12 (API 31), conforme firmware registrado no DayMark.
 - ABI selecionada: **armeabi-v7a**, coerente com o processo Dart observado em `android_arm` nos testes do DayMark. Isso não afirma que o sistema operacional inteiro seja exclusivamente 32 bits.
 - Kit Qt: **6.12.1 / android_armv7**; ferramentas host Linux **gcc_64**.
-- API mínima do aplicativo: **28** (Android 9); compile SDK **37** e target SDK **36**.
+- API mínima do aplicativo: **28** (Android 9); compile SDK **36** e target SDK **36**.
 - O Multilaser M7 3G Plus (Android 8.1/API 27) não atende ao min SDK 28 e não faz parte deste alvo. Não reduzir o min SDK sem decisão separada.
 
 ## Toolchain fixada
 
 - Qt **6.12.1**, kit Android `android_armv7` e kit host Linux `gcc_64`.
-- Android SDK Platform **37.0** e Build Tools **37.0.0**.
+- Android SDK Platform **36.0** e Build Tools **36.0.0**.
 - Android NDK **30.0.16248370**.
 - JDK **21**. O Qt 6.12 usa Gradle **9.5.1** e Android Gradle Plugin **9.2.1** no empacotamento.
 

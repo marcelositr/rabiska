@@ -31,7 +31,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: "platform-tools platforms;android-37 build-tools;37.0.0 ndk;30.0.16248370"
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;30.0.16248370"
 
       - name: Install Qt 6.12.1 host tools
         uses: jurplel/install-qt-action@v4
@@ -86,7 +86,7 @@ jobs:
             exit 1
           }
 
-          AAPT="$ANDROID_HOME/build-tools/37.0.0/aapt"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
           "$AAPT" dump permissions "$APK" > packaged-permissions.txt
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml > packaged-manifest.txt
           "$AAPT" dump badging "$APK" > packaged-badging.txt
