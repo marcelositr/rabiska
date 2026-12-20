@@ -231,7 +231,7 @@ int main(int argc, char *argv[])
                 return;
             }
 
-            rootObject->setProperty("width", 360);
+            rootObject->setProperty("width", 1040);
             rootObject->setProperty("height", 760);
             QCoreApplication::processEvents();
 
@@ -283,18 +283,28 @@ int main(int argc, char *argv[])
             settleFrame();
             ok = saveFrame(QStringLiteral("Hoje-Claro.png")) && ok;
 
-            controller.navigate(QStringLiteral("search"));
+            controller.navigate(QStringLiteral("monthly"));
             settleFrame();
-            ok = saveFrame(QStringLiteral("Busca-Claro.png")) && ok;
+            ok = saveFrame(QStringLiteral("Mes-Claro.png")) && ok;
 
             themeSettings.setMode(QStringLiteral("dark"));
             controller.navigate(QStringLiteral("daily"));
             settleFrame();
             ok = saveFrame(QStringLiteral("Hoje-Escuro.png")) && ok;
 
-            controller.navigate(QStringLiteral("search"));
+            controller.navigate(QStringLiteral("monthly"));
             settleFrame();
-            ok = saveFrame(QStringLiteral("Busca-Escuro.png")) && ok;
+            ok = saveFrame(QStringLiteral("Mes-Escuro.png")) && ok;
+
+            themeSettings.setMode(QStringLiteral("light"));
+            QObject *settingsDialog = rootObject->findChild<QObject *>(QStringLiteral("settingsDialog"));
+            if (!settingsDialog || !QMetaObject::invokeMethod(settingsDialog, "open")) {
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: diálogo de configurações não abriu.\\n");
+                ok = false;
+            } else {
+                settleFrame();
+                ok = saveFrame(QStringLiteral("Configuracoes.png")) && ok;
+            }
 
             app.exit(ok ? 0 : 86);
         });
