@@ -771,7 +771,7 @@ ApplicationWindow {
                         leftPadding: 0
                         rightPadding: 0
                         topPadding: 0
-                        bottomPadding: 8
+                        bottomPadding: 4
                         font.pixelSize: theme.captureSize
                         background: Item {
                             Rectangle {
@@ -1271,10 +1271,8 @@ ApplicationWindow {
                     color: theme.rule
                 }
 
-                RowLayout {
+                Row {
                     anchors.fill: parent
-                    anchors.topMargin: 1
-                    spacing: 0
 
                     Repeater {
                         model: [
@@ -1285,65 +1283,75 @@ ApplicationWindow {
                             { destination: "search", label: qsTr("Busca") }
                         ]
 
-                        delegate: ToolButton {
-                            id: navigationButton
+                        delegate: Item {
+                            id: navigationItem
                             required property var modelData
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            Layout.minimumWidth: 48
-                            Layout.minimumHeight: 48
-                            checkable: true
-                            checked: captureController.view === modelData.destination
-                            Accessible.name: modelData.label
-                            onClicked: captureController.navigate(modelData.destination)
-                            padding: 0
+                            width: mobileNavigationBar.width / 5
+                            height: mobileNavigationBar.height
 
-                            background: Item {
-                                Rectangle {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.verticalCenterOffset: -10
-                                    width: 56
-                                    height: 32
-                                    radius: 16
-                                    color: theme.pen
-                                    opacity: navigationButton.checked ? 1 : 0
+                            ToolButton {
+                                id: navigationButton
+                                anchors.fill: parent
+                                checkable: true
+                                checked: captureController.view === navigationItem.modelData.destination
+                                Accessible.name: navigationItem.modelData.label
+                                onClicked: captureController.navigate(navigationItem.modelData.destination)
+                                padding: 0
 
-                                    Behavior on opacity {
-                                        NumberAnimation {
-                                            duration: 160
-                                            easing.type: Easing.OutCubic
+                                background: Item {
+                                    Rectangle {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        anchors.top: parent.top
+                                        anchors.topMargin: 18
+                                        width: 56
+                                        height: 32
+                                        radius: 16
+                                        color: theme.pen
+                                        opacity: navigationButton.checked ? 1 : 0
+
+                                        Behavior on opacity {
+                                            NumberAnimation {
+                                                duration: 160
+                                                easing.type: Easing.OutCubic
+                                            }
                                         }
                                     }
                                 }
-                            }
 
-                            contentItem: Column {
-                                anchors.centerIn: parent
-                                spacing: 4
+                                contentItem: Item {
+                                    anchors.fill: parent
 
-                                Item {
-                                    width: navigationButton.width
-                                    height: 32
+                                    Column {
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.top: parent.top
+                                        anchors.topMargin: 18
+                                        spacing: 4
 
-                                    NavigationGlyph {
-                                        anchors.centerIn: parent
-                                        width: 24
-                                        height: 24
-                                        destination: navigationButton.modelData.destination
-                                        tint: navigationButton.checked ? theme.paper : theme.secondaryInk
+                                        Item {
+                                            width: parent.width
+                                            height: 32
+
+                                            NavigationGlyph {
+                                                anchors.centerIn: parent
+                                                width: 24
+                                                height: 24
+                                                destination: navigationItem.modelData.destination
+                                                tint: navigationButton.checked ? theme.paper : theme.secondaryInk
+                                            }
+                                        }
+
+                                        Label {
+                                            width: parent.width
+                                            height: 16
+                                            text: navigationItem.modelData.label
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                            color: navigationButton.checked ? theme.pen : theme.secondaryInk
+                                            font.pixelSize: 12
+                                            font.weight: navigationButton.checked ? Font.DemiBold : Font.Normal
+                                        }
                                     }
-                                }
-
-                                Label {
-                                    width: navigationButton.width
-                                    height: 16
-                                    text: navigationButton.modelData.label
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    color: navigationButton.checked ? theme.pen : theme.secondaryInk
-                                    font.pixelSize: 12
-                                    font.weight: navigationButton.checked ? Font.DemiBold : Font.Normal
                                 }
                             }
                         }

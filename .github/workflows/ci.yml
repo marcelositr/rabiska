@@ -84,6 +84,7 @@ jobs:
           QT_QUICK_CONTROLS_STYLE: Material
           QT_QUICK_CONTROLS_MATERIAL_VARIANT: Normal
           QT_SCALE_FACTOR: "2"
+          TZ: America/Sao_Paulo
           RABISKA_CI_VISUALS: "1"
           RABISKA_VISUAL_OUTPUT: ${{ runner.temp }}/rabiska-visuals
         run: "$RUNNER_TEMP/rabiska-prefix/bin/rabiska"
