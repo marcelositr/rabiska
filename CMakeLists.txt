@@ -11,7 +11,7 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS Quick Sql)
 
 qt_standard_project_setup()
 
-qt_add_executable(rabiska
+qt_add_executable(rabiska MANUAL_FINALIZATION
     src/main.cpp
     src/CollectionFavorites.cpp
     src/Entry.cpp
@@ -43,6 +43,20 @@ if(ANDROID)
         QT_ANDROID_COMPILE_SDK_VERSION 36
         QT_ANDROID_TARGET_SDK_VERSION 36
     )
+endif()
+
+if(NOT DEFINED QT6_IS_SHARED_LIBS_BUILD)
+    message(FATAL_ERROR "Qt did not report whether its libraries are shared or static.")
+endif()
+
+# Shared Linux Qt loads installed QML plugins at runtime. Its distro packages
+# may not ship CMake targets for every dynamic plugin, so the static-plugin
+# import scan is both unnecessary and noisy there. Keep finalization for
+# Android packaging, other desktop platforms, and every static Qt build.
+if(ANDROID OR WIN32 OR APPLE OR NOT QT6_IS_SHARED_LIBS_BUILD)
+    qt_finalize_target(rabiska)
+else()
+    message(STATUS "Shared Qt on Unix: QML plugins will be resolved by the runtime loader.")
 endif()
 
 include(GNUInstallDirs)
