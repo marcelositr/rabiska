@@ -55,8 +55,8 @@ jobs:
       - name: Configure Android build
         shell: bash
         run: |
-          export QT_ANDROID_ROOT="$RUNNER_TEMP/Qt/6.12.1/$QT_ANDROID_ARCH"
-          export QT_HOST_PATH="$RUNNER_TEMP/Qt/6.12.1/gcc_64"
+          export QT_ANDROID_ROOT="$RUNNER_TEMP/Qt/Qt/6.12.1/$QT_ANDROID_ARCH"
+          export QT_HOST_PATH="$RUNNER_TEMP/Qt/Qt/6.12.1/gcc_64"
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK_VERSION"
 
