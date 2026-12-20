@@ -276,7 +276,7 @@ int main(int argc, char *argv[])
             bool ok = true;
             if (!controller.capture(QStringLiteral("+ Entrada com agendamento #visual"))
                 || !controller.capture(QStringLiteral("+ Entrada sem agendamento #visual"))) {
-                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível criar as entradas de demonstração.\\n");
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível criar as entradas de demonstração.undefined");
                 app.exit(87);
                 return;
             }
@@ -292,7 +292,7 @@ int main(int argc, char *argv[])
             }
             if (scheduledEntryId.isEmpty() || unscheduledEntryId.isEmpty()
                 || !controller.schedule(scheduledEntryId, QStringLiteral("2027-02"))) {
-                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível preparar os estados de agendamento.\\n");
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível preparar os estados de agendamento.undefined");
                 app.exit(87);
                 return;
             }
@@ -318,7 +318,7 @@ int main(int argc, char *argv[])
             QObject *scheduleDialog = rootObject->findChild<QObject *>(QStringLiteral("scheduleDialog"));
             QObject *scheduleField = rootObject->findChild<QObject *>(QStringLiteral("scheduleField"));
             if (!settingsDialog || !scheduleDialog || !scheduleField) {
-                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: os diálogos ou campo de agendamento não foram criados.\\n");
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: os diálogos ou campo de agendamento não foram criados.undefined");
                 ok = false;
             } else {
                 themeSettings.setMode(QStringLiteral("light"));
@@ -335,7 +335,8 @@ int main(int argc, char *argv[])
                 QMetaObject::invokeMethod(settingsDialog, "close");
                 settleFrame();
 
-                for (const bool dark : {false, true}) {
+                for (int themeIndex = 0; themeIndex < 2; ++themeIndex) {
+                    const bool dark = themeIndex == 1;
                     themeSettings.setMode(dark ? QStringLiteral("dark") : QStringLiteral("light"));
                     scheduleDialog->setProperty("entryId", scheduledEntryId);
                     scheduleDialog->setProperty("hasExistingSchedule", true);
