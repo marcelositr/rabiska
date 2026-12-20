@@ -77,7 +77,7 @@ jobs:
           test -f "$RUNNER_TEMP/rabiska-prefix/share/metainfo/io.github.marcelositr.Rabiska.metainfo.xml"
 
       - name: Capture mobile visual snapshots
-        if: github.ref == 'refs/heads/android/a1-mobile-visual-polish'
+        if: github.ref == 'refs/heads/desktop/visual-polish'
         env:
           QT_QPA_PLATFORM: offscreen
           QT_QUICK_BACKEND: software
@@ -93,7 +93,7 @@ jobs:
         if: always() && github.ref == 'refs/heads/android/a1-mobile-visual-polish'
         uses: actions/upload-artifact@v6
         with:
-          name: Rabiska-mobile-visuals-${{ github.sha }}
+          name: Rabiska-desktop-visuals-${{ github.sha }}
           path: ${{ runner.temp }}/rabiska-visuals/*.png
           if-no-files-found: error
           retention-days: 14
