@@ -276,7 +276,7 @@ int main(int argc, char *argv[])
             bool ok = true;
             if (!controller.capture(QStringLiteral("+ Entrada com agendamento #visual"))
                 || !controller.capture(QStringLiteral("+ Entrada sem agendamento #visual"))) {
-                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível criar as entradas de demonstração.undefined");
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível criar as entradas de demonstração.\n");
                 app.exit(87);
                 return;
             }
@@ -292,7 +292,7 @@ int main(int argc, char *argv[])
             }
             if (scheduledEntryId.isEmpty() || unscheduledEntryId.isEmpty()
                 || !controller.schedule(scheduledEntryId, QStringLiteral("2027-02"))) {
-                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível preparar os estados de agendamento.undefined");
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível preparar os estados de agendamento.\n");
                 app.exit(87);
                 return;
             }
@@ -318,7 +318,7 @@ int main(int argc, char *argv[])
             QObject *scheduleDialog = rootObject->findChild<QObject *>(QStringLiteral("scheduleDialog"));
             QObject *scheduleField = rootObject->findChild<QObject *>(QStringLiteral("scheduleField"));
             if (!settingsDialog || !scheduleDialog || !scheduleField) {
-                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: os diálogos ou campo de agendamento não foram criados.undefined");
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: os diálogos ou campo de agendamento não foram criados.\n");
                 ok = false;
             } else {
                 themeSettings.setMode(QStringLiteral("light"));
