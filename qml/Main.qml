@@ -69,6 +69,7 @@ ApplicationWindow {
         id: dialogButton
         property bool emphasized: false
         implicitHeight: theme.dialogButtonHeight
+        padding: 0
         font.pixelSize: theme.bodySize
         background: Rectangle {
             color: dialogButton.emphasized ? theme.pen : theme.surface
@@ -79,7 +80,6 @@ ApplicationWindow {
         contentItem: Text {
             text: dialogButton.text
             color: dialogButton.emphasized ? theme.paper : theme.ink
-            font.family: theme.monoFamily
             font.pixelSize: theme.bodySize
             font.weight: dialogButton.emphasized ? Font.DemiBold : Font.Normal
             horizontalAlignment: Text.AlignHCenter
