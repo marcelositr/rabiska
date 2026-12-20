@@ -37,6 +37,7 @@ jobs:
             desktop-file-utils \
             appstream \
             g++ \
+            libxkbcommon-dev \
             qt6-base-dev \
             qt6-declarative-dev \
             qt6-declarative-dev-tools \
@@ -51,8 +52,14 @@ jobs:
             qml6-module-qtquick-window \
             qml6-module-qtqml-workerscript
 
-      - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+      - name: Configure and inspect diagnostics
+        shell: bash
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON 2>&1 | tee configure.log
+          if grep -E "The qml plugin .*will not be linked|Could NOT find XKB" configure.log; then
+            echo "Unexpected QML plugin or XKB configuration diagnostic." >&2
+            exit 1
+          fi
 
       - name: Build
         run: cmake --build build --parallel
@@ -76,7 +83,7 @@ jobs:
           test -f "$RUNNER_TEMP/rabiska-prefix/share/icons/hicolor/scalable/apps/io.github.marcelositr.Rabiska.svg"
           test -f "$RUNNER_TEMP/rabiska-prefix/share/metainfo/io.github.marcelositr.Rabiska.metainfo.xml"
 
-      - name: Capture mobile visual snapshots
+      - name: Capture desktop visual snapshots
         if: github.ref == 'refs/heads/desktop/visual-polish'
         env:
           QT_QPA_PLATFORM: offscreen
