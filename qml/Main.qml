@@ -25,7 +25,6 @@ ApplicationWindow {
     Material.accent: theme.pen
     Material.background: theme.surface
     Material.foreground: theme.ink
-    Material.roundedScale: Material.MediumScale
 
     component FocusOverlay: Rectangle {
         anchors.fill: parent
