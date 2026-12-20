@@ -48,7 +48,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: "platforms;android-37.0 build-tools;37.0.0 ndk;27.2.12479018"
+          packages: "platforms;android-37 build-tools;37.0.0 ndk;30.0.16248370"
 
       - name: Install Qt 6.12.1 host tools
         uses: jurplel/install-qt-action@v4
@@ -75,7 +75,7 @@ jobs:
         run: |
           export QT_ANDROID_ROOT="$RUNNER_TEMP/Qt/6.12.1/$QT_ANDROID_ARCH"
           export QT_HOST_PATH="$RUNNER_TEMP/Qt/6.12.1/gcc_64"
-          export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+          export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/30.0.16248370"
 
           "$QT_ANDROID_ROOT/bin/qt-cmake" \
             -S . -B build-android -G Ninja \
@@ -98,5 +98,10 @@ jobs:
             exit 1
           fi
           unzip -t "$APK"
-          echo "Debug APK generated successfully: $APK"
+          if ! unzip -Z1 "$APK" | grep -qi 'qsqlite'; then
+            echo "Qt QSQLITE driver plugin is missing from the APK." >&2
+            unzip -Z1 "$APK" | grep -Ei 'sqldrivers|qt.*sql' || true
+            exit 1
+          fi
+          echo "Debug APK and QSQLITE plugin verified: $APK"
           echo "APK is not uploaded or published by this workflow."

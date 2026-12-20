@@ -6,8 +6,8 @@ Esta é a trilha de build local da A1. O APK é de depuração, para instalaçã
 
 - Qt **6.12.1**, com o kit Android correspondente à ABI confirmada do aparelho e o kit host Linux **gcc_64**.
 - Android SDK Platform **37.0** e Build Tools **37.0.0**.
-- Android NDK **27.2.12479018** (r27c).
-- JDK **21**. O Qt 6.12 usa Gradle **9.5.1** e Android Gradle Plugin **9.2.1** no empacotamento.
+- Android NDK **30.0.16248370**.
+- JDK **21**. O Qt 6.12 usa Gradle **9.5.1** e Android Gradle Plugin **9.2.1** no empacotamento. O NDK 30.0.16248370 é a versão indicada pela documentação oficial do Qt 6.12.
 - API mínima do aplicativo: **28** (Android 9); compile SDK **37.0** e target SDK **37**.
 
 A documentação de Qt 6.12 lista as ABIs suportadas: arm64-v8a, armeabi-v7a, x86_64 e x86. **Não escolha uma ABI por suposição.** Confirme primeiro o modelo, a versão do Android e a arquitetura do aparelho; depois use o kit Qt que corresponda ao ABI.
@@ -21,12 +21,12 @@ A documentação de Qt 6.12 lista as ABIs suportadas: arm64-v8a, armeabi-v7a, x8
 
 ## Preparar o ambiente
 
-Instale pelo Qt Online Installer o Qt 6.12.1 para Linux desktop (gcc_64) e o kit Android exato da ABI confirmada. Instale também JDK 21 e Android SDK Command-line Tools.
+Instale pelo Qt Online Installer o Qt 6.12.1 para Linux desktop (gcc_64) e o kit Android exato da ABI confirmada. Instale também JDK 21 ou superior, Android SDK Command-line Tools e Ninja.
 
 Com o SDK instalado em $HOME/Android/Sdk, instale os componentes fixados:
 
 ~~~sh
-sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.2.12479018"
+sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" "ndk;30.0.16248370"
 ~~~
 
 Defina os caminhos. Substitua o valor de QT_ANDROID_KIT pelo kit que corresponde à arquitetura confirmada; não copie um exemplo sem conferir o aparelho:
@@ -38,7 +38,7 @@ export QT_HOST_PATH="$QT_ROOT/$QT_VERSION/gcc_64"
 export QT_ANDROID_KIT="android_<kit-da-ABI-confirmada>"
 export QT_ANDROID_ROOT="$QT_ROOT/$QT_VERSION/$QT_ANDROID_KIT"
 export ANDROID_SDK_ROOT="$HOME/Android/Sdk"
-export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/30.0.16248370"
 ~~~
 
 Garanta que JAVA_HOME aponte para o JDK 21 e que $JAVA_HOME/bin e $ANDROID_SDK_ROOT/platform-tools estejam no PATH.
@@ -89,10 +89,21 @@ O banco e as configurações ficam no armazenamento privado do aplicativo, nos d
 
 ## GitHub Actions
 
-.github/workflows/android.yml é separado do CI Linux e só executa por workflow_dispatch. A ABI é uma entrada obrigatória, sem valor padrão. O job compila e verifica o APK no runner, mas não publica nem envia o APK como artefato. Para obter o arquivo privado para o aparelho, faça o build local e a instalação manual acima.
+.github/workflows/android.yml é separado do CI Linux e só executa por workflow_dispatch. A ABI é uma entrada obrigatória, sem valor padrão. O job compila, verifica a integridade do APK e confirma que o plugin QSQLITE está dentro do pacote; não publica nem envia o APK como artefato.
+
+**Detalhe do GitHub:** o botão de execução manual só fica disponível depois que o arquivo do workflow existir na branch padrão. Como A1 está sendo preparada numa branch isolada, esse botão só aparecerá quando o workflow chegar à branch padrão. O workflow não participa do CI Linux e não o bloqueia.
+
+Para obter o arquivo privado para o aparelho antes disso, faça o build local e a instalação manual acima.
 
 ## Documentação oficial consultada
 
+Material Design 3 / Material 3 Expressive:
+- [Navigation bar](https://m3.material.io/components/navigation-bar/overview)
+- [Accessible design](https://m3.material.io/foundations/accessible-design/overview)
+- [Shape](https://m3.material.io/styles/shape/overview)
+- [Motion](https://m3.material.io/styles/motion/overview)
+
+Qt 6.12:
 - [Qt 6.12.1 Released](https://www.qt.io/blog/qt-6.12.1-released)
 - [Qt for Android](https://doc.qt.io/qt-6/android.html)
 - [Qt for Android Prerequisites](https://doc.qt.io/qt-6/android-configure-dev-environment.html)
@@ -100,3 +111,6 @@ O banco e as configurações ficam no armazenamento privado do aplicativo, nos d
 - [Deploying an Application on Android](https://doc.qt.io/qt-6/deployment-android.html)
 - [Material Style for Qt Quick Controls](https://doc.qt.io/qt-6/qtquickcontrols-material.html)
 - [Qt Quick Controls Styles](https://doc.qt.io/qt-6/qtquickcontrols-styles.html)
+- [QFile and Android content URIs](https://doc.qt.io/qt-6/qfile.html)
+- [QSaveFile and direct-write fallback](https://doc.qt.io/qt-6/qsavefile.html)
+- [Qt Android deployment and plugin dependency detection](https://doc.qt.io/qt-6/android-deploy-qt-tool.html)

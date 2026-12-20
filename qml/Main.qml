@@ -1146,6 +1146,13 @@ ApplicationWindow {
                                     radius: 15
                                     color: theme.pen
                                     opacity: navigationButton.checked ? 1 : 0
+
+                                    Behavior on opacity {
+                                        NumberAnimation {
+                                            duration: 160
+                                            easing.type: Easing.OutCubic
+                                        }
+                                    }
                                 }
                             }
 

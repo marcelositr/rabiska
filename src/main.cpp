@@ -132,6 +132,7 @@ private:
 int main(int argc, char *argv[])
 {
 #ifdef Q_OS_ANDROID
+    qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Normal");
     QQuickStyle::setStyle(QStringLiteral("Material"));
 #endif
     const bool smokeMode = qEnvironmentVariable("RABISKA_CI_SMOKE") == QStringLiteral("1");
