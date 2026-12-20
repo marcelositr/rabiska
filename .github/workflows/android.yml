@@ -60,6 +60,11 @@ jobs:
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK_VERSION"
 
+          # Some hosted Qt kit archives restore qt-cmake without its executable bit.
+          chmod u+x "$QT_ANDROID_ROOT/bin/qt-cmake"
+          test -x "$QT_ANDROID_ROOT/bin/qt-cmake"
+          ls -l "$QT_ANDROID_ROOT/bin/qt-cmake"
+
           "$QT_ANDROID_ROOT/bin/qt-cmake" \
             -S . -B build-android -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
