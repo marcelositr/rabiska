@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - android/a1-private-apk
+      - android/a1-mobile-visual-polish
 
 permissions:
   contents: read
