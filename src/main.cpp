@@ -259,10 +259,6 @@ int main(int argc, char *argv[])
                 }
 
                 const QSize sourceSize = frame.size();
-                if (frame.size() != QSize(720, 1520)) {
-                    frame = frame.scaled(QSize(720, 1520), Qt::IgnoreAspectRatio,
-                                         Qt::SmoothTransformation);
-                }
 
                 const QString filePath = QDir(outputPath).filePath(fileName);
                 if (!frame.save(filePath)) {
@@ -278,6 +274,28 @@ int main(int argc, char *argv[])
             };
 
             bool ok = true;
+            if (!controller.capture(QStringLiteral("+ Entrada com agendamento #visual"))
+                || !controller.capture(QStringLiteral("+ Entrada sem agendamento #visual"))) {
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível criar as entradas de demonstração.\\n");
+                app.exit(87);
+                return;
+            }
+            QString scheduledEntryId;
+            QString unscheduledEntryId;
+            for (const QVariant &entry : controller.entries()) {
+                const QVariantMap row = entry.toMap();
+                const QString text = row.value(QStringLiteral("text")).toString();
+                if (text == QStringLiteral("Entrada com agendamento"))
+                    scheduledEntryId = row.value(QStringLiteral("id")).toString();
+                else if (text == QStringLiteral("Entrada sem agendamento"))
+                    unscheduledEntryId = row.value(QStringLiteral("id")).toString();
+            }
+            if (scheduledEntryId.isEmpty() || unscheduledEntryId.isEmpty()
+                || !controller.schedule(scheduledEntryId, QStringLiteral("2027-02"))) {
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível preparar os estados de agendamento.\\n");
+                app.exit(87);
+                return;
+            }
             themeSettings.setMode(QStringLiteral("light"));
             controller.navigate(QStringLiteral("daily"));
             settleFrame();
@@ -296,14 +314,49 @@ int main(int argc, char *argv[])
             settleFrame();
             ok = saveFrame(QStringLiteral("Mes-Escuro.png")) && ok;
 
-            themeSettings.setMode(QStringLiteral("light"));
             QObject *settingsDialog = rootObject->findChild<QObject *>(QStringLiteral("settingsDialog"));
-            if (!settingsDialog || !QMetaObject::invokeMethod(settingsDialog, "open")) {
-                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: diálogo de configurações não abriu.\\n");
+            QObject *scheduleDialog = rootObject->findChild<QObject *>(QStringLiteral("scheduleDialog"));
+            QObject *scheduleField = rootObject->findChild<QObject *>(QStringLiteral("scheduleField"));
+            if (!settingsDialog || !scheduleDialog || !scheduleField) {
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: os diálogos ou campo de agendamento não foram criados.\\n");
                 ok = false;
             } else {
+                themeSettings.setMode(QStringLiteral("light"));
+                ok = QMetaObject::invokeMethod(settingsDialog, "open") && ok;
                 settleFrame();
-                ok = saveFrame(QStringLiteral("Configuracoes.png")) && ok;
+                ok = saveFrame(QStringLiteral("Configuracoes-Claro.png")) && ok;
+                QMetaObject::invokeMethod(settingsDialog, "close");
+                settleFrame();
+
+                themeSettings.setMode(QStringLiteral("dark"));
+                ok = QMetaObject::invokeMethod(settingsDialog, "open") && ok;
+                settleFrame();
+                ok = saveFrame(QStringLiteral("Configuracoes-Escuro.png")) && ok;
+                QMetaObject::invokeMethod(settingsDialog, "close");
+                settleFrame();
+
+                for (const bool dark : {false, true}) {
+                    themeSettings.setMode(dark ? QStringLiteral("dark") : QStringLiteral("light"));
+                    scheduleDialog->setProperty("entryId", scheduledEntryId);
+                    scheduleDialog->setProperty("hasExistingSchedule", true);
+                    scheduleField->setProperty("text", QStringLiteral("2027-02"));
+                    ok = QMetaObject::invokeMethod(scheduleDialog, "open") && ok;
+                    settleFrame();
+                    ok = saveFrame(dark ? QStringLiteral("Agendar-Existente-Escuro.png")
+                                        : QStringLiteral("Agendar-Existente-Claro.png")) && ok;
+                    QMetaObject::invokeMethod(scheduleDialog, "reject");
+                    settleFrame();
+
+                    scheduleDialog->setProperty("entryId", unscheduledEntryId);
+                    scheduleDialog->setProperty("hasExistingSchedule", false);
+                    scheduleField->setProperty("text", QString());
+                    ok = QMetaObject::invokeMethod(scheduleDialog, "open") && ok;
+                    settleFrame();
+                    ok = saveFrame(dark ? QStringLiteral("Agendar-Novo-Escuro.png")
+                                        : QStringLiteral("Agendar-Novo-Claro.png")) && ok;
+                    QMetaObject::invokeMethod(scheduleDialog, "reject");
+                    settleFrame();
+                }
             }
 
             app.exit(ok ? 0 : 86);

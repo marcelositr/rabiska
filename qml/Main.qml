@@ -65,6 +65,29 @@ ApplicationWindow {
         verticalAlignment: Text.AlignVCenter
     }
 
+    component DialogButton: Button {
+        id: dialogButton
+        property bool emphasized: false
+        implicitHeight: theme.dialogButtonHeight
+        font.pixelSize: theme.bodySize
+        background: Rectangle {
+            color: dialogButton.emphasized ? theme.pen : theme.surface
+            border.color: dialogButton.activeFocus ? theme.pen : theme.rule
+            border.width: dialogButton.activeFocus ? theme.focusBorderWidth : theme.dialogBorderWidth
+            radius: theme.dialogRadius
+        }
+        contentItem: Text {
+            text: dialogButton.text
+            color: dialogButton.emphasized ? theme.paper : theme.ink
+            font.family: theme.monoFamily
+            font.pixelSize: theme.bodySize
+            font.weight: dialogButton.emphasized ? Font.DemiBold : Font.Normal
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
+    }
+
     // Drawn geometry keeps navigation glyphs identical across Android fonts and locales.
     component NavigationGlyph: Canvas {
         property string destination: "daily"
@@ -313,14 +336,6 @@ ApplicationWindow {
             onTriggered: settingsDialog.open()
         }
         MenuItem {
-            text: qsTr("Importar Markdown")
-            onTriggered: importDialog.open()
-        }
-        MenuItem {
-            text: qsTr("Exportar Markdown")
-            onTriggered: exportDialog.open()
-        }
-        MenuItem {
             text: qsTr("Desfazer")
             onTriggered: captureController.undo()
         }
@@ -337,9 +352,9 @@ ApplicationWindow {
         modal: true
         anchors.centerIn: Overlay.overlay
         width: Math.min(theme.dialogWidth, window.width - theme.dialogInset * 2)
-        height: Math.min(settingsContent.implicitHeight + theme.dialogVerticalPadding, window.height - theme.dialogInset * 2)
         padding: theme.space4
         standardButtons: Dialog.NoButton
+
         contentItem: ColumnLayout {
             id: settingsContent
             spacing: theme.space4
@@ -350,6 +365,7 @@ ApplicationWindow {
                 font.weight: Font.DemiBold
             }
             RowLayout {
+                spacing: theme.space2
                 ToolButton {
                     text: qsTr("Claro")
                     checkable: true
@@ -403,6 +419,26 @@ ApplicationWindow {
             }
             PaperSeparator {}
             Label {
+                text: qsTr("Dados e backup")
+                color: theme.ink
+                font.pixelSize: theme.sectionSize
+                font.weight: Font.DemiBold
+            }
+            RowLayout {
+                spacing: theme.space2
+                DialogButton {
+                    text: qsTr("Importar")
+                    Layout.fillWidth: true
+                    onClicked: importDialog.open()
+                }
+                DialogButton {
+                    text: qsTr("Exportar")
+                    Layout.fillWidth: true
+                    onClicked: exportDialog.open()
+                }
+            }
+            PaperSeparator {}
+            Label {
                 text: qsTr("Sobre")
                 color: theme.ink
                 font.pixelSize: theme.sectionSize
@@ -425,13 +461,11 @@ ApplicationWindow {
                 font.underline: true
                 TapHandler { onTapped: Qt.openUrlExternally("https://github.com/marcelositr/rabiska") }
             }
-        }
-        footer: RowLayout {
-            Button {
+            DialogButton {
                 text: qsTr("Fechar")
-                onClicked: settingsDialog.close()
                 Layout.alignment: Qt.AlignRight
-                font.pixelSize: theme.bodySize
+                Layout.preferredWidth: theme.dialogCloseButtonWidth
+                onClicked: settingsDialog.close()
             }
         }
         background: Rectangle {
@@ -446,7 +480,7 @@ ApplicationWindow {
         id: scheduleDialog
         objectName: "scheduleDialog"
         modal: true
-        width: window.compactLayout ? Math.min(420, window.width - 32) : 420
+        width: Math.min(theme.dialogWidth, window.width - theme.dialogInset * 2)
         padding: theme.space4
         anchors.centerIn: Overlay.overlay
         standardButtons: Dialog.NoButton
@@ -454,40 +488,42 @@ ApplicationWindow {
         property string validationMessage: ""
         property bool hasExistingSchedule: false
 
-        header: Label {
-            leftPadding: theme.space2
-            rightPadding: theme.space2
-            topPadding: theme.space2
-            text: qsTr("Agendar ou migrar")
-            color: theme.ink
-            font.pixelSize: theme.titleSize
-            font.weight: Font.DemiBold
-        }
-
         contentItem: ColumnLayout {
-            spacing: theme.space2
-
+            spacing: theme.space3
+            Label {
+                text: qsTr("Agendar ou migrar")
+                color: theme.ink
+                font.pixelSize: theme.titleSize
+                font.weight: Font.DemiBold
+            }
             TextField {
                 id: scheduleField
                 objectName: "scheduleField"
                 Layout.fillWidth: true
                 Layout.preferredHeight: window.touchLayout ? 56 : theme.captureHeight
-                placeholderText: qsTr("2027-02 ou 2027-02-14")
                 selectByMouse: true
                 color: theme.ink
-                font.family: "monospace"
+                font.family: theme.monoFamily
                 font.pixelSize: theme.bodySize
+                topPadding: theme.space2
+                bottomPadding: theme.space2
                 background: Rectangle {
                     color: theme.paper
                     border.color: scheduleField.activeFocus ? theme.pen : theme.rule
-                    border.width: scheduleField.activeFocus ? 2 : 1
-                    radius: 2
+                    border.width: scheduleField.activeFocus ? theme.focusBorderWidth : theme.dialogBorderWidth
+                    radius: theme.dialogRadius
                 }
                 onAccepted: scheduleDialogButton.clicked()
                 onTextEdited: scheduleDialog.validationMessage = ""
                 Keys.onEscapePressed: scheduleDialog.reject()
             }
-
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Use ano-mês (2027-02) ou uma data completa (2027-02-14).")
+                color: theme.secondaryInk
+                font.pixelSize: theme.utilitySize
+                wrapMode: Text.WordWrap
+            }
             Label {
                 Layout.fillWidth: true
                 visible: scheduleDialog.validationMessage.length > 0
@@ -496,104 +532,43 @@ ApplicationWindow {
                 font.pixelSize: theme.utilitySize
                 wrapMode: Text.WordWrap
             }
-
-            Label {
+            RowLayout {
                 Layout.fillWidth: true
-                text: qsTr("Use ano-mês ou uma data completa.")
-                color: theme.secondaryInk
-                font.pixelSize: theme.utilitySize
-                wrapMode: Text.WordWrap
-            }
-        }
-
-        footer: RowLayout {
-            spacing: theme.space2
-
-            Item { Layout.fillWidth: true }
-
-            Button {
-                visible: scheduleDialog.hasExistingSchedule
-                text: qsTr("Remover agendamento")
-                Layout.preferredHeight: window.touchLayout ? 52 : theme.sidebarItemHeight
-                onClicked: {
-                    if (captureController.removeSchedule(scheduleDialog.entryId))
-                        scheduleDialog.close()
-                    else
-                        scheduleDialog.validationMessage = captureController.error
-                }
-                background: Rectangle {
-                    color: theme.surface
-                    border.color: scheduleRemoveButton.activeFocus ? theme.pen : theme.rule
-                    border.width: scheduleRemoveButton.activeFocus ? 2 : 1
-                    radius: 2
-                }
-                contentItem: Text {
-                    text: parent.text
-                    color: theme.secondaryInk
-                    font.pixelSize: theme.utilitySize
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                id: scheduleRemoveButton
-
-            FocusOverlay {}
-        }
-
-            Button {
-                text: qsTr("Cancelar")
-                Layout.preferredHeight: window.touchLayout ? 52 : theme.sidebarItemHeight
-                onClicked: scheduleDialog.reject()
-                background: Rectangle {
-                    color: theme.surface
-                    border.color: scheduleCancelButton.activeFocus ? theme.pen : theme.rule
-                    border.width: scheduleCancelButton.activeFocus ? 2 : 1
-                    radius: 2
-                }
-                id: scheduleCancelButton
-                contentItem: Text {
-                    text: parent.text
-                    color: theme.ink
-                    font.pixelSize: theme.bodySize
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-
-            FocusOverlay {}
-        }
-
-            Button {
-                id: scheduleDialogButton
-                text: qsTr("Agendar/migrar")
-                highlighted: true
-                Layout.preferredHeight: window.touchLayout ? 52 : theme.sidebarItemHeight
-                onClicked: {
-                    if (captureController.schedule(scheduleDialog.entryId, scheduleField.text.trim())) {
-                        scheduleDialog.validationMessage = ""
-                        scheduleDialog.close()
-                    } else {
-                        scheduleDialog.validationMessage = captureController.error
-                        scheduleField.forceActiveFocus()
+                spacing: theme.space2
+                Item { Layout.fillWidth: true }
+                DialogButton {
+                    visible: scheduleDialog.hasExistingSchedule
+                    text: qsTr("Remover agendamento")
+                    Layout.preferredWidth: theme.scheduleRemoveButtonWidth
+                    onClicked: {
+                        if (captureController.removeSchedule(scheduleDialog.entryId))
+                            scheduleDialog.close()
+                        else
+                            scheduleDialog.validationMessage = captureController.error
                     }
                 }
-                background: Rectangle {
-                    color: scheduleDialogButton.highlighted ? theme.pen : theme.surface
-                    border.color: scheduleDialogButton.activeFocus ? theme.pen : theme.rule
-                    border.width: scheduleDialogButton.activeFocus ? 2 : 1
-                    radius: 2
+                DialogButton {
+                    text: qsTr("Cancelar")
+                    Layout.preferredWidth: theme.dialogSecondaryButtonWidth
+                    onClicked: scheduleDialog.reject()
                 }
-                contentItem: Text {
-                    text: parent.text
-                    color: theme.paper
-                    font.pixelSize: theme.bodySize
-                    font.weight: Font.DemiBold
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                DialogButton {
+                    id: scheduleDialogButton
+                    text: qsTr("Agendar/migrar")
+                    emphasized: true
+                    Layout.preferredWidth: theme.schedulePrimaryButtonWidth
+                    onClicked: {
+                        if (captureController.schedule(scheduleDialog.entryId, scheduleField.text.trim())) {
+                            scheduleDialog.validationMessage = ""
+                            scheduleDialog.close()
+                        } else {
+                            scheduleDialog.validationMessage = captureController.error
+                            scheduleField.forceActiveFocus()
+                        }
+                    }
                 }
-
-            FocusOverlay {}
+            }
         }
-        }
-
         onOpened: {
             validationMessage = ""
             scheduleField.forceActiveFocus()
@@ -602,7 +577,8 @@ ApplicationWindow {
         background: Rectangle {
             color: theme.surface
             border.color: theme.rule
-            radius: 3
+            border.width: theme.dialogBorderWidth
+            radius: theme.dialogRadius
         }
     }
 
@@ -658,8 +634,6 @@ ApplicationWindow {
 
                 Item { Layout.fillHeight: true }
 
-                UtilityButton { text: qsTr("Importar"); onClicked: importDialog.open() }
-                UtilityButton { text: qsTr("Exportar"); onClicked: exportDialog.open() }
                 PaperSeparator { Layout.leftMargin: theme.space2; Layout.topMargin: theme.space2 }
                 UtilityButton { text: qsTr("Desfazer"); onClicked: captureController.undo() }
                 UtilityButton {

@@ -89,11 +89,11 @@ jobs:
           RABISKA_VISUAL_OUTPUT: ${{ runner.temp }}/rabiska-visuals
         run: "$RUNNER_TEMP/rabiska-prefix/bin/rabiska"
 
-      - name: Upload mobile visual snapshots
-        if: always() && github.ref == 'refs/heads/android/a1-mobile-visual-polish'
+      - name: Upload desktop visual snapshots
+        if: always() && github.ref == 'refs/heads/desktop/visual-polish'
         uses: actions/upload-artifact@v6
         with:
-          name: Rabiska-desktop-visuals-${{ github.sha }}
+          name: Rabiska-desktop-dialog-visuals-${{ github.sha }}
           path: ${{ runner.temp }}/rabiska-visuals/*.png
           if-no-files-found: error
           retention-days: 14

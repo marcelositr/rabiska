@@ -49,7 +49,7 @@ Este documento registra decisões de produto e implementação que continuam vá
 - A interface QML é incorporada como recurso Qt explícito para manter o carregamento consistente no Linux.
 - Controles visuais novos devem nascer de um componente reutilizável existente; se não houver componente adequado, o componente deve ser criado antes do uso. Não copiar blocos visuais entre telas nem deixar valores de estilo soltos fora de `Theme.qml`.
 - A geometria das linhas reserva colunas fixas para marcador e metadados de estado, mantendo o início do texto alinhado em Hoje e Mês. O editor declara explicitamente seu padding e só desenha a linha azul-caneta de foco quando está em edição; o separador inferior é contínuo por entrada.
-- Configurações reúne tema, atalhos existentes e informações do aplicativo. A preferência de tema continua persistida pela configuração local já existente; não cria novas preferências de produto.
+- Configurações reúne tema, atalhos existentes, importação/exportação Markdown e informações do aplicativo. A preferência de tema continua persistida pela configuração local já existente; não cria novas preferências de produto. Os diálogos mantêm título, conteúdo e ações no mesmo eixo com padding uniforme; largura, raio, borda e dimensões de botões vêm de tokens do Theme.
 - O repositório usa objetos Git SHA-256. A CI usa checkout Git nativo, sem conversão de hash ou download TAR.
 - Hoje, Mês, Futuro, Índice, Busca e Coleção são consultas sobre o conjunto único de Entries.
 - O Índice deriva meses e coleções dos registros ativos; não existe tabela nem manutenção manual de índices.
