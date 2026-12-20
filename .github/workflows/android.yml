@@ -5,6 +5,7 @@ on:
     branches:
       - android/a1-private-apk
       - android/a1-mobile-visual-polish
+      - desktop/visual-polish
 
 permissions:
   contents: read
