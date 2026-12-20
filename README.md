@@ -115,7 +115,7 @@ Para instalar sem privilégios administrativos, configure um prefixo dentro da s
 
 O build automatizado produz um APK debug para **armeabi-v7a**, ABI escolhida para o primeiro teste no Samsung Galaxy A01 SM-A015M a partir dos registros do DayMark que observaram o processo Dart em ARM de 32 bits. Isso não afirma que o sistema operacional inteiro seja exclusivamente 32 bits.
 
-O APK é um artefato temporário do GitHub Actions na branch `android/a1-private-apk`, com retenção limitada. A instalação é manual. Não há Play Store, assinatura de release, AAB, sincronização ou promessa de compatibilidade geral. Consulte [o guia de build e validação](docs/android-private-build.md).
+O workflow Android dispara em cada push para `android/a1-private-apk` e disponibiliza o APK debug como artefato do run por 14 dias. A instalação é manual. Não há Play Store, assinatura de release, AAB, sincronização ou promessa de compatibilidade geral. Consulte [o guia de build e validação](docs/android-private-build.md).
 
 O Multilaser M7 3G Plus com Android 8.1/API 27 não atende ao min SDK 28 atual e permanece fora do alvo deste APK. O min SDK não será reduzido para acomodar esse aparelho sem uma decisão técnica separada.
 
