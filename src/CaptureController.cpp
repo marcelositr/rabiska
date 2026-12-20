@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QLocale>
 #include <QStandardPaths>
+#include <QTimeZone>
 #include <QUrl>
 #include <QHash>
 #include <utility>
@@ -608,7 +609,8 @@ void CaptureController::refreshToday()
 void CaptureController::scheduleMidnightRefresh()
 {
     const QDateTime now = QDateTime::currentDateTime();
-    const QDateTime midnightTomorrow(now.date().addDays(1), QTime(0, 0), Qt::LocalTime);
+    const QDateTime midnightTomorrow(now.date().addDays(1), QTime(0, 0),
+                                      QTimeZone::systemTimeZone());
     const qint64 milliseconds = qMax<qint64>(250, now.msecsTo(midnightTomorrow) + 100);
     m_midnightTimer.start(static_cast<int>(qMin<qint64>(milliseconds, 24 * 60 * 60 * 1000)));
 }
