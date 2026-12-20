@@ -69,6 +69,7 @@ Localize o APK e valide o pacote:
 APK="$(find "$BUILD_DIR" -type f -path '*/outputs/apk/debug/*.apk' -print -quit)"
 test -n "$APK"
 unzip -t "$APK"
+unzip -Z1 "$APK" | grep -qi 'qsqlite'
 printf 'APK: %s\n' "$APK"
 ~~~
 
@@ -95,6 +96,13 @@ O banco e as configurações ficam no armazenamento privado do aplicativo, nos d
 
 Para obter o arquivo privado para o aparelho antes disso, faça o build local e a instalação manual acima.
 
+## Decisões de interface derivadas das diretrizes
+
+- Abaixo de 600 dp, a sidebar dá lugar a uma barra inferior com os cinco destinos principais, mantendo a navegação de vistas simples e persistente.
+- Os itens da barra usam toda a altura de 80 dp e largura mínima de 48 dp; o campo de captura tem 56 dp de altura. O objetivo é manter áreas de toque confortáveis sem apertar o texto.
+- A cápsula do destino ativo usa a cor azul-caneta e cantos arredondados. A transição de seleção usa uma animação curta de 160 ms, sem efeitos decorativos que atrasem a navegação.
+- Qt Quick Controls usa o estilo Material na variante Normal, própria para interfaces de toque. As cores de papel, tinta e caneta do Rabiska sobrescrevem a paleta Material. O estilo Material do Qt é uma implementação multiplataforma baseada nas diretrizes Google; não é o tema nativo do Android nem implementa automaticamente todo o Material 3 Expressive.
+
 ## Documentação oficial consultada
 
 Material Design 3 / Material 3 Expressive:
@@ -107,10 +115,12 @@ Qt 6.12:
 - [Qt 6.12.1 Released](https://www.qt.io/blog/qt-6.12.1-released)
 - [Qt for Android](https://doc.qt.io/qt-6/android.html)
 - [Qt for Android Prerequisites](https://doc.qt.io/qt-6/android-configure-dev-environment.html)
+- [Qt 6.12 Android platform and ABI support](https://doc.qt.io/qt-6/supported-platforms.html)
 - [Building Qt for Android Projects from Command Line](https://doc.qt.io/qt-6/android-building-projects-from-commandline.html)
 - [Deploying an Application on Android](https://doc.qt.io/qt-6/deployment-android.html)
 - [Material Style for Qt Quick Controls](https://doc.qt.io/qt-6/qtquickcontrols-material.html)
 - [Qt Quick Controls Styles](https://doc.qt.io/qt-6/qtquickcontrols-styles.html)
 - [QFile and Android content URIs](https://doc.qt.io/qt-6/qfile.html)
+- [Qt Quick Dialogs FileDialog](https://doc.qt.io/qt-6/qml-qtquick-dialogs-filedialog.html)
 - [QSaveFile and direct-write fallback](https://doc.qt.io/qt-6/qsavefile.html)
 - [Qt Android deployment and plugin dependency detection](https://doc.qt.io/qt-6/android-deploy-qt-tool.html)
