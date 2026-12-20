@@ -1371,7 +1371,13 @@ bool EntryRepository::exportMarkdown(const QString &path) const
 
     const QByteArray bytes = output.toUtf8();
     QSaveFile file(path);
+#ifdef Q_OS_ANDROID
+    // SAF content:// destinations cannot use a sibling temporary file.
+    // Qt's Android file engine grants access through the native picker URI.
+    file.setDirectWriteFallback(path.startsWith(QStringLiteral("content://")));
+#else
     file.setDirectWriteFallback(false);
+#endif
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         self->m_error = file.errorString();
         return false;

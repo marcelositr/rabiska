@@ -4,6 +4,9 @@
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#ifdef Q_OS_ANDROID
+#include <QQuickStyle>
+#endif
 #include <QQmlContext>
 #include <QSettings>
 #include <QTimer>
@@ -81,6 +84,7 @@ class ThemeSettings final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
+    Q_PROPERTY(QString captureDraft READ captureDraft WRITE setCaptureDraft NOTIFY captureDraftChanged)
 
 public:
     explicit ThemeSettings(QObject *parent = nullptr)
@@ -89,9 +93,20 @@ public:
         const QString saved = m_settings.value(QStringLiteral("appearance/mode"),
                                                QStringLiteral("light")).toString();
         m_mode = saved == QStringLiteral("dark") ? saved : QStringLiteral("light");
+        m_captureDraft = m_settings.value(QStringLiteral("capture/draft")).toString();
     }
 
     QString mode() const { return m_mode; }
+    QString captureDraft() const { return m_captureDraft; }
+
+    void setCaptureDraft(const QString &draft)
+    {
+        if (m_captureDraft == draft)
+            return;
+        m_captureDraft = draft;
+        m_settings.setValue(QStringLiteral("capture/draft"), m_captureDraft);
+        emit captureDraftChanged();
+    }
 
     void setMode(const QString &mode)
     {
@@ -106,14 +121,19 @@ public:
 
 signals:
     void modeChanged();
+    void captureDraftChanged();
 
 private:
     QSettings m_settings;
     QString m_mode;
+    QString m_captureDraft;
 };
 
 int main(int argc, char *argv[])
 {
+#ifdef Q_OS_ANDROID
+    QQuickStyle::setStyle(QStringLiteral("Material"));
+#endif
     const bool smokeMode = qEnvironmentVariable("RABISKA_CI_SMOKE") == QStringLiteral("1");
     if (smokeMode)
         qInstallMessageHandler(smokeMessageHandler);

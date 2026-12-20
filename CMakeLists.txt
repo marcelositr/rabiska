@@ -27,26 +27,42 @@ qt_add_resources(rabiska "rabiska_qml"
 
 target_link_libraries(rabiska PRIVATE Qt6::Quick Qt6::Sql)
 
+if(ANDROID)
+    # Private APK built with the selected Qt Android kit. ABI is supplied by
+    # the kit/toolchain after the device architecture has been confirmed.
+    set_target_properties(rabiska PROPERTIES
+        QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+        QT_ANDROID_PACKAGE_NAME "io.github.marcelositr.Rabiska"
+        QT_ANDROID_APP_NAME "Rabiska"
+        QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
+        QT_ANDROID_VERSION_CODE 1
+        QT_ANDROID_MIN_SDK_VERSION 28
+        QT_ANDROID_TARGET_SDK_VERSION 37
+    )
+endif()
+
 include(GNUInstallDirs)
 
-install(TARGETS rabiska
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-)
+if(NOT ANDROID)
+    install(TARGETS rabiska
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
 
-install(FILES data/io.github.marcelositr.Rabiska.desktop
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
-)
+    install(FILES data/io.github.marcelositr.Rabiska.desktop
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
+    )
 
-install(FILES data/io.github.marcelositr.Rabiska.svg
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
-)
+    install(FILES data/io.github.marcelositr.Rabiska.svg
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
+    )
 
-install(FILES data/io.github.marcelositr.Rabiska.metainfo.xml
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo
-)
+    install(FILES data/io.github.marcelositr.Rabiska.metainfo.xml
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo
+    )
+endif()
 
 include(CTest)
-if(BUILD_TESTING)
+if(BUILD_TESTING AND NOT ANDROID)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Test)
     add_subdirectory(tests)
 endif()
