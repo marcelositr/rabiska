@@ -75,7 +75,7 @@ A linha de captura aparece em Hoje, Mês, Futuro, Índice e Coleção. A Busca �
 No Debian/Ubuntu, as dependências de desenvolvimento e runtime usadas pela CI podem ser instaladas com:
 
 ```sh
-sudo apt install cmake ninja-build g++ qt6-base-dev qt6-declarative-dev \
+sudo apt install cmake ninja-build g++ libxkbcommon-dev qt6-base-dev qt6-declarative-dev \
   qt6-declarative-dev-tools qt6-tools-dev qt6-tools-dev-tools \
   libqt6sql6-sqlite qml6-module-qtquick qml6-module-qtquick-controls \
   qml6-module-qtquick-layouts qml6-module-qtquick-dialogs \
@@ -83,7 +83,11 @@ sudo apt install cmake ninja-build g++ qt6-base-dev qt6-declarative-dev \
   qml6-module-qtqml-workerscript
 ```
 
-Os nomes dos pacotes variam entre distribuições. No openSUSE, instale os pacotes de desenvolvimento do Qt 6 para Quick, SQL, Declarative e Test, além do plugin SQLite, Ninja e dos módulos QML correspondentes.
+`libxkbcommon-dev` fornece os headers e a biblioteca XKB usados pela configuração do Qt. Sem esse pacote, o CMake pode informar `Could NOT find XKB` com `XKB_LIBRARY` e `XKB_INCLUDE_DIR` ausentes.
+
+O Rabiska usa os módulos QML compartilhados instalados pelo sistema em tempo de execução. Em Linux com Qt compartilhado, o CMake não executa a varredura de plugins estáticos: algumas distribuições, incluindo builds Debian, não fornecem targets CMake para cada plugin dinâmico, embora os próprios plugins continuem disponíveis ao carregador QML. Builds com Qt estático mantêm a importação e o vínculo dos plugins; Android mantém a finalização exigida pelo empacotamento.
+
+Os nomes dos pacotes variam entre distribuições. No openSUSE, instale os pacotes de desenvolvimento do Qt 6 para Quick, SQL, Declarative e Test, além do plugin SQLite, Ninja, `libxkbcommon-devel` e dos módulos QML correspondentes.
 
 ## Compilar e executar
 
