@@ -140,6 +140,14 @@ ApplicationWindow {
         function onFavoritesChanged() { window.refreshIndexRows() }
     }
 
+    Connections {
+        target: Qt.inputMethod
+        function onVisibleChanged() {
+            if (window.touchLayout && !Qt.inputMethod.visible)
+                themeSettings.persistCaptureDraft(captureField.text)
+        }
+    }
+
     FileDialog {
         id: exportDialog
         fileMode: FileDialog.SaveFile
