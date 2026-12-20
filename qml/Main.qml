@@ -568,7 +568,6 @@ ApplicationWindow {
 
             FocusOverlay {}
         }
-                    }
                     ToolButton {
                         id: mobileActionsButton
                         visible: window.compactLayout
