@@ -91,7 +91,7 @@ jobs:
 
       - name: Upload mobile visual snapshots
         if: always() && github.ref == 'refs/heads/android/a1-mobile-visual-polish'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Rabiska-mobile-visuals-${{ github.sha }}
           path: ${{ runner.temp }}/rabiska-visuals/*.png
