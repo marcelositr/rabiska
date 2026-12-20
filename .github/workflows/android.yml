@@ -76,6 +76,19 @@ jobs:
       - name: Build debug APK
         run: cmake --build build-android --target apk --parallel 2
 
+      - name: Prepare APK diagnostic artifact
+        shell: bash
+        run: |
+          APK="$(find build-android -type f -name '*.apk' -print -quit)"
+          if [ -z "$APK" ]; then
+            echo "Debug APK not found; cannot prepare diagnostic artifact." >&2
+            exit 1
+          fi
+
+          mkdir -p dist
+          cp "$APK" dist/Rabiska-debug-armeabi-v7a.apk
+          sha256sum dist/Rabiska-debug-armeabi-v7a.apk | tee dist/SHA256SUMS
+
       - name: Inspect packaged APK
         shell: bash
         run: |
@@ -85,16 +98,29 @@ jobs:
             exit 1
           fi
 
-          unzip -t "$APK"
-          unzip -Z1 "$APK" | grep -qi 'qsqlite' || {
-            echo "Qt QSQLITE driver plugin is missing from the APK." >&2
-            exit 1
-          }
-
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          unzip -Z1 "$APK" > packaged-apk-files.txt
           "$AAPT" dump permissions "$APK" > packaged-permissions.txt
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml > packaged-manifest.txt
           "$AAPT" dump badging "$APK" > packaged-badging.txt
+          "$AAPT" dump resources "$APK" > packaged-resources.txt
+
+          echo "===== APK QSQLITE listing diagnostic ====="
+          if grep -qi 'qsqlite' packaged-apk-files.txt; then
+            echo "QSQLITE: present"
+          else
+            echo "QSQLITE: MISSING"
+          fi
+          grep -i 'qsqlite' packaged-apk-files.txt || true
+
+          echo "===== Packaged permissions diagnostic ====="
+          cat packaged-permissions.txt
+
+          echo "===== Packaged manifest application/activity/windowSoftInputMode diagnostic ====="
+          grep -n -E -A 18 'E: application|E: activity|android:windowSoftInputMode|android:exported|android:icon' packaged-manifest.txt || true
+
+          echo "===== End packaged APK diagnostics; beginning assertions ====="
+          unzip -t "$APK"
 
           if grep -Eqi 'READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_MEDIA_(IMAGES|VIDEO|AUDIO|VISUAL_USER_SELECTED)' packaged-permissions.txt; then
             echo "Unexpected broad storage/media permission found:" >&2
@@ -102,13 +128,17 @@ jobs:
             exit 1
           fi
 
+          grep -qi 'qsqlite' packaged-apk-files.txt || {
+            echo "Qt QSQLITE driver plugin is missing from the APK." >&2
+            exit 1
+          }
+
           grep -Eq "^application:.*icon='[^']+'" packaged-badging.txt || {
             echo "Launcher icon missing from packaged APK." >&2
             cat packaged-badging.txt >&2
             exit 1
           }
 
-          "$AAPT" dump resources "$APK" > packaged-resources.txt
           grep -q 'drawable/ic_rabiska' packaged-resources.txt || {
             echo "Rabiska vector launcher icon resource missing from APK." >&2
             exit 1
@@ -119,7 +149,7 @@ jobs:
             exit 1
           }
 
-          grep -q 'android:windowSoftInputMode.*=0x10' packaged-manifest.txt || {
+          grep -Eq 'android:windowSoftInputMode.*=(\(type 0x[[:xdigit:]]+\))?0x10' packaged-manifest.txt || {
             echo "windowSoftInputMode is not adjustResize (0x10)." >&2
             grep -n 'windowSoftInputMode' packaged-manifest.txt >&2 || true
             exit 1
@@ -132,22 +162,23 @@ jobs:
           activities = re.findall(r"E: activity\b(.*?)(?=\n\s*E: |\Z)", manifest, re.S)
           if not activities:
               raise SystemExit("No activity element found in packaged manifest.")
-          if not any(re.search(r"android:exported[^\n]*=(?:0xffffffff|true)", item) for item in activities):
+          exported = re.compile(
+              r"android:exported[^\n]*=(?:\(type 0x[0-9a-fA-F]+\))?(?:0xffffffff|true)"
+          )
+          if not any(exported.search(item) for item in activities):
               raise SystemExit("No exported=true activity found in packaged manifest.")
           print("Packaged launcher activity is exported.")
           PY
 
-          mkdir -p dist
-          cp "$APK" dist/Rabiska-debug-armeabi-v7a.apk
-          sha256sum dist/Rabiska-debug-armeabi-v7a.apk | tee dist/SHA256SUMS
           echo "APK package inspection passed."
 
       - name: Upload private debug APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Rabiska-debug-armeabi-v7a-${{ github.sha }}
           path: |
             dist/Rabiska-debug-armeabi-v7a.apk
             dist/SHA256SUMS
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 14
