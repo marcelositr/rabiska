@@ -29,6 +29,7 @@
 #include <QUrl>
 #include <QStringList>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <atomic>
 
@@ -369,34 +370,52 @@ int main(int argc, char *argv[])
                     && position.y() + item->height() <= container->height() + 0.5;
             };
 
-            QQuickItem *denseEditor = nullptr;
-            const auto editors = rootObject->findChildren<QQuickItem *>(QStringLiteral("rowEditor"));
-            for (QQuickItem *candidate : editors) {
-                if (candidate->property("text").toString() == longEntryText && candidate->isVisible()) {
-                    denseEditor = candidate;
-                    break;
+            std::function<QQuickItem *(QQuickItem *, const QString &, const QString &)> findVisualItem;
+            findVisualItem = [&findVisualItem](QQuickItem *parent,
+                                               const QString &objectName,
+                                               const QString &text) -> QQuickItem * {
+                if (!parent)
+                    return nullptr;
+                if (parent->objectName() == objectName
+                    && (text.isEmpty() || parent->property("text").toString() == text))
+                    return parent;
+                for (QQuickItem *child : parent->childItems()) {
+                    if (QQuickItem *match = findVisualItem(child, objectName, text))
+                        return match;
                 }
+                return nullptr;
+            };
+
+            QQuickItem *denseEditor = findVisualItem(
+                entryListItem, QStringLiteral("rowEditor"), longEntryText);
+            if (!denseEditor) {
+                QObject *activeEditorObject = rootObject->property("activeEntryEditor").value<QObject *>();
+                QQuickItem *activeEditor = qobject_cast<QQuickItem *>(activeEditorObject);
+                if (activeEditor && activeEditor->property("text").toString() == longEntryText)
+                    denseEditor = activeEditor;
             }
+
             QQuickItem *denseDelegate = denseEditor;
             while (denseDelegate && denseDelegate->objectName() != QStringLiteral("entryRow"))
                 denseDelegate = denseDelegate->parentItem();
             if (!denseEditor || !denseDelegate || denseEditor->width() < 144.0
                 || !itemFitsListWidth(denseEditor, entryListItem)) {
                 std::fprintf(stderr,
-                    "VISUAL CAPTURE FAILURE: editor compacto precisa ter 144dp e caber na lista; largura recebida %.1fdp.\n",
+                    "VISUAL CAPTURE FAILURE: editor compacto precisa ter 144dp e caber na lista; editor=%s largura=%.1fdp.\\n",
+                    denseEditor ? "encontrado" : "ausente",
                     denseEditor ? denseEditor->width() : 0.0);
                 app.exit(88);
                 return;
             }
 
-            QQuickItem *denseMetadata = denseDelegate->findChild<QQuickItem *>(
-                QStringLiteral("compactMetadataRow"));
-            QQuickItem *denseMarker = denseDelegate->findChild<QQuickItem *>(
-                QStringLiteral("markerAction"));
-            QQuickItem *denseSchedule = denseDelegate->findChild<QQuickItem *>(
-                QStringLiteral("scheduleAction"));
-            QQuickItem *denseDiscard = denseDelegate->findChild<QQuickItem *>(
-                QStringLiteral("discardAction"));
+            QQuickItem *denseMetadata = findVisualItem(
+                denseDelegate, QStringLiteral("compactMetadataRow"), QString());
+            QQuickItem *denseMarker = findVisualItem(
+                denseDelegate, QStringLiteral("markerAction"), QString());
+            QQuickItem *denseSchedule = findVisualItem(
+                denseDelegate, QStringLiteral("scheduleAction"), QString());
+            QQuickItem *denseDiscard = findVisualItem(
+                denseDelegate, QStringLiteral("discardAction"), QString());
             if (!denseMetadata || !denseMetadata->isVisible()
                 || !denseMarker || !denseSchedule || !denseDiscard
                 || denseMarker->width() < 48.0 || denseMarker->height() < 48.0
@@ -404,27 +423,51 @@ int main(int argc, char *argv[])
                 || denseDiscard->width() < 48.0 || denseDiscard->height() < 48.0
                 || denseMetadata->mapToItem(denseDelegate, QPointF(0, 0)).y()
                     <= denseEditor->mapToItem(denseDelegate, QPointF(0, 0)).y()) {
-                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: segunda linha ou alvos de toque de 48dp não foram preservados.\n");
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: segunda linha ou alvos de toque de 48dp não foram preservados.\\n");
                 app.exit(88);
                 return;
             }
 
-            for (const QString &objectName : {
-                     QStringLiteral("markerAction"), QStringLiteral("rowEditor"),
-                     QStringLiteral("scheduleAction"), QStringLiteral("discardAction"),
-                     QStringLiteral("compactMetadataRow"), QStringLiteral("compactMonthDate"),
-                     QStringLiteral("compactStatusSignals"), QStringLiteral("compactCollection"),
-                     QStringLiteral("compactDestination")}) {
-                const auto items = denseDelegate->findChildren<QQuickItem *>(objectName);
-                for (QQuickItem *item : items) {
-                    if (item->isVisible() && !itemFitsListWidth(item, entryListItem)) {
+            const QStringList boundedEntryItems{
+                QStringLiteral("markerAction"), QStringLiteral("rowEditor"),
+                QStringLiteral("scheduleAction"), QStringLiteral("discardAction"),
+                QStringLiteral("compactMetadataRow"), QStringLiteral("compactMonthDate"),
+                QStringLiteral("compactStatusSignals"), QStringLiteral("compactCollection"),
+                QStringLiteral("compactDestination")
+            };
+            bool entryGeometryValid = true;
+            std::function<void(QQuickItem *)> validateEntryItems = [&](QQuickItem *parent) {
+                if (!parent || !entryGeometryValid)
+                    return;
+                const QString objectName = parent->objectName();
+                if (parent->isVisible() && boundedEntryItems.contains(objectName)) {
+                    if (!itemFitsListWidth(parent, entryListItem)) {
                         std::fprintf(stderr,
-                            "VISUAL CAPTURE FAILURE: item %s ultrapassa a largura útil da lista.\n",
+                            "VISUAL CAPTURE FAILURE: item %s ultrapassa a largura útil da lista.\\n",
                             objectName.toLocal8Bit().constData());
-                        app.exit(88);
+                        entryGeometryValid = false;
+                        return;
+                    }
+                    if ((objectName == QStringLiteral("rowEditor") && parent->width() < 144.0)
+                        || ((objectName == QStringLiteral("markerAction")
+                             || objectName == QStringLiteral("scheduleAction")
+                             || objectName == QStringLiteral("discardAction"))
+                            && (parent->width() < 48.0 || parent->height() < 48.0))) {
+                        std::fprintf(stderr,
+                            "VISUAL CAPTURE FAILURE: dimensão mínima não atendida em %s (%.1fx%.1fdp).\\n",
+                            objectName.toLocal8Bit().constData(), parent->width(), parent->height());
+                        entryGeometryValid = false;
                         return;
                     }
                 }
+                const auto children = parent->childItems();
+                for (QQuickItem *child : children)
+                    validateEntryItems(child);
+            };
+            validateEntryItems(entryListItem);
+            if (!entryGeometryValid) {
+                app.exit(88);
+                return;
             }
 
             themeSettings.setMode(QStringLiteral("light"));
