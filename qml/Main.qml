@@ -1361,7 +1361,9 @@ ApplicationWindow {
                                 RowLayout {
                                     objectName: "compactStatusSignals"
                                     visible: modelData.priority || modelData.inspiration || modelData.overdue
-                                    Layout.minimumWidth: 0
+                                    Layout.preferredWidth: implicitWidth
+                                    Layout.minimumWidth: implicitWidth
+                                    Layout.maximumWidth: implicitWidth
                                     spacing: theme.statusBadgeGap
                                     Label {
                                         visible: modelData.priority

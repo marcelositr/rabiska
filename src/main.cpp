@@ -416,6 +416,14 @@ int main(int argc, char *argv[])
                 denseDelegate, QStringLiteral("scheduleAction"), QString());
             QQuickItem *denseDiscard = findVisualItem(
                 denseDelegate, QStringLiteral("discardAction"), QString());
+            QQuickItem *denseDate = findVisualItem(
+                denseDelegate, QStringLiteral("compactMonthDate"), QString());
+            QQuickItem *denseSignals = findVisualItem(
+                denseDelegate, QStringLiteral("compactStatusSignals"), QString());
+            QQuickItem *denseCollection = findVisualItem(
+                denseDelegate, QStringLiteral("compactCollection"), QString());
+            QQuickItem *denseDestination = findVisualItem(
+                denseDelegate, QStringLiteral("compactDestination"), QString());
             if (!denseMetadata || !denseMetadata->isVisible()
                 || !denseMarker || !denseSchedule || !denseDiscard
                 || denseMarker->width() < 48.0 || denseMarker->height() < 48.0
@@ -426,6 +434,23 @@ int main(int argc, char *argv[])
                 std::fprintf(stderr, "VISUAL CAPTURE FAILURE: segunda linha ou alvos de toque de 48dp não foram preservados.\\n");
                 app.exit(88);
                 return;
+            }
+
+            QQuickItem *metadataParts[] = {denseDate, denseSignals, denseCollection, denseDestination};
+            double previousMetadataRight = -1.0;
+            for (QQuickItem *part : metadataParts) {
+                if (!part || !part->isVisible())
+                    continue;
+                const QPointF position = part->mapToItem(denseMetadata, QPointF(0, 0));
+                if (part->width() < 1.0 || position.x() + 0.5 < previousMetadataRight) {
+                    std::fprintf(stderr,
+                        "VISUAL CAPTURE FAILURE: metadados compactos se sobrepõem ou perderam largura útil (%s, x=%.1f, w=%.1f).\\n",
+                        part->objectName().toLocal8Bit().constData(),
+                        position.x(), part->width());
+                    app.exit(88);
+                    return;
+                }
+                previousMetadataRight = position.x() + part->width();
             }
 
             const QStringList boundedEntryItems{
