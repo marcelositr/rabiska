@@ -83,14 +83,14 @@ jobs:
           test -f "$RUNNER_TEMP/rabiska-prefix/share/icons/hicolor/scalable/apps/io.github.marcelositr.Rabiska.svg"
           test -f "$RUNNER_TEMP/rabiska-prefix/share/metainfo/io.github.marcelositr.Rabiska.metainfo.xml"
 
-      - name: Capture desktop visual snapshots
+      - name: Capture compact mobile visual snapshots (360dp x 760dp, scale 2)
         if: github.ref == 'refs/heads/desktop/visual-polish'
         env:
           QT_QPA_PLATFORM: offscreen
           QT_QUICK_BACKEND: software
           QT_QUICK_CONTROLS_STYLE: Material
           QT_QUICK_CONTROLS_MATERIAL_VARIANT: Normal
-          QT_SCALE_FACTOR: "1"
+          QT_SCALE_FACTOR: "2"
           TZ: America/Sao_Paulo
           RABISKA_CI_VISUALS: "1"
           RABISKA_VISUAL_OUTPUT: ${{ runner.temp }}/rabiska-visuals
@@ -100,7 +100,7 @@ jobs:
         if: always() && github.ref == 'refs/heads/desktop/visual-polish'
         uses: actions/upload-artifact@v6
         with:
-          name: Rabiska-desktop-dialog-visuals-${{ github.sha }}
+          name: Rabiska-compact-mobile-visuals-${{ github.sha }}
           path: ${{ runner.temp }}/rabiska-visuals/*.png
           if-no-files-found: error
           retention-days: 14

@@ -19,6 +19,7 @@
 #include <QStandardPaths>
 #include <QQuickWindow>
 #include <QQuickItem>
+#include <QPointF>
 #include <QPointer>
 #include <QImage>
 #include <QColor>
@@ -145,7 +146,7 @@ int main(int argc, char *argv[])
     const bool smokeMode = qEnvironmentVariable("RABISKA_CI_SMOKE") == QStringLiteral("1");
     const bool visualCaptureMode = qEnvironmentVariable("RABISKA_CI_VISUALS") == QStringLiteral("1");
     const bool isolatedMode = smokeMode || visualCaptureMode;
-    if (smokeMode)
+    if (smokeMode || visualCaptureMode)
         qInstallMessageHandler(smokeMessageHandler);
     std::unique_ptr<QTemporaryDir> smokeDirectory;
 
@@ -231,7 +232,7 @@ int main(int argc, char *argv[])
                 return;
             }
 
-            rootObject->setProperty("width", 1040);
+            rootObject->setProperty("width", 360);
             rootObject->setProperty("height", 760);
             QCoreApplication::processEvents();
 
@@ -257,6 +258,12 @@ int main(int argc, char *argv[])
                     std::fprintf(stderr, "VISUAL CAPTURE FAILURE: grabWindow retornou imagem vazia.\n");
                     return false;
                 }
+                if (frame.size() != QSize(720, 1520)) {
+                    std::fprintf(stderr,
+                        "VISUAL CAPTURE FAILURE: 360x760 lógicos com escala 2 deveria gerar 720x1520, recebeu %dx%d.\n",
+                        frame.width(), frame.height());
+                    return false;
+                }
 
                 const QSize sourceSize = frame.size();
 
@@ -274,41 +281,168 @@ int main(int argc, char *argv[])
             };
 
             bool ok = true;
-            if (!controller.capture(QStringLiteral("+ Entrada com agendamento #visual"))
-                || !controller.capture(QStringLiteral("+ Entrada sem agendamento #visual"))) {
-                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível criar as entradas de demonstração.\n");
+            const QString longEntryText = QStringLiteral(
+                "Texto longo para validar o editor compacto e a segunda linha sem quebrar palavras");
+            const QString monthEntryText = QStringLiteral("Entrada agendada neste mês");
+            const QString futureEntryText = QStringLiteral("Entrada reservada para o próximo mês");
+
+            if (!controller.capture(QStringLiteral("+ ") + longEntryText
+                                    + QStringLiteral(" * ! #compacto"))
+                || !controller.capture(QStringLiteral("+ ") + monthEntryText
+                                       + QStringLiteral(" #mes"))
+                || !controller.capture(QStringLiteral("+ ") + futureEntryText
+                                       + QStringLiteral(" #futuro"))) {
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível criar entradas de demonstração.\n");
                 app.exit(87);
                 return;
             }
-            QString scheduledEntryId;
-            QString unscheduledEntryId;
-            for (const QVariant &entry : controller.entries()) {
-                const QVariantMap row = entry.toMap();
-                const QString text = row.value(QStringLiteral("text")).toString();
-                if (text == QStringLiteral("Entrada com agendamento"))
-                    scheduledEntryId = row.value(QStringLiteral("id")).toString();
-                else if (text == QStringLiteral("Entrada sem agendamento"))
-                    unscheduledEntryId = row.value(QStringLiteral("id")).toString();
-            }
-            if (scheduledEntryId.isEmpty() || unscheduledEntryId.isEmpty()
-                || !controller.schedule(scheduledEntryId, QStringLiteral("2027-02"))) {
-                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível preparar os estados de agendamento.\n");
+
+            auto findEntryId = [&controller](const QString &text) {
+                for (const QVariant &entry : controller.entries()) {
+                    const QVariantMap row = entry.toMap();
+                    if (row.value(QStringLiteral("text")).toString() == text)
+                        return row.value(QStringLiteral("id")).toString();
+                }
+                return QString();
+            };
+
+            const QString overdueEntryId = findEntryId(longEntryText);
+            const QString monthEntryId = findEntryId(monthEntryText);
+            const QString futureEntryId = findEntryId(futureEntryText);
+            const QDate yesterday = QDate::currentDate().addDays(-1);
+            const QDate today = QDate::currentDate();
+            const QDate nextMonth = today.addMonths(1);
+            const QString overdueDate = yesterday.toString(Qt::ISODate);
+            const QString todayDate = today.toString(Qt::ISODate);
+            const QString futureMonth = nextMonth.toString(QStringLiteral("yyyy-MM"));
+
+            if (overdueEntryId.isEmpty() || monthEntryId.isEmpty() || futureEntryId.isEmpty()
+                || !controller.schedule(overdueEntryId, overdueDate)
+                || !controller.schedule(monthEntryId, todayDate)
+                || !controller.schedule(futureEntryId, futureMonth)) {
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: não foi possível preparar Vencida, Mês e Futuro.\n");
                 app.exit(87);
                 return;
             }
-            themeSettings.setMode(QStringLiteral("light"));
+
             controller.navigate(QStringLiteral("daily"));
             settleFrame();
-            ok = saveFrame(QStringLiteral("Hoje-Claro.png")) && ok;
 
-            controller.navigate(QStringLiteral("monthly"));
+            bool foundDenseEntry = false;
+            for (const QVariant &entry : controller.entries()) {
+                const QVariantMap row = entry.toMap();
+                if (row.value(QStringLiteral("id")).toString() != overdueEntryId)
+                    continue;
+                foundDenseEntry = row.value(QStringLiteral("priority")).toBool()
+                    && row.value(QStringLiteral("inspiration")).toBool()
+                    && row.value(QStringLiteral("overdue")).toBool()
+                    && row.value(QStringLiteral("collection")).toString() == QStringLiteral("compacto")
+                    && row.value(QStringLiteral("scheduled_date")).toString() == overdueDate;
+                break;
+            }
+            if (!foundDenseEntry) {
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: registro denso não contém prioridade, inspiração, Vencida, coleção e destino.\n");
+                app.exit(88);
+                return;
+            }
+
+            QQuickItem *entryListItem = rootObject->findChild<QQuickItem *>(QStringLiteral("entryList"));
+            if (!entryListItem || !rootObject->property("compactEntryLayout").toBool()) {
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: viewport de 360dp não ativou o layout compacto da lista.\n");
+                app.exit(88);
+                return;
+            }
+
+            auto itemFitsListWidth = [](QQuickItem *item, QQuickItem *container) {
+                if (!item || !container)
+                    return false;
+                const QPointF position = item->mapToItem(container, QPointF(0, 0));
+                return position.x() >= -0.5
+                    && position.x() + item->width() <= container->width() + 0.5;
+            };
+            auto itemFitsBounds = [](QQuickItem *item, QQuickItem *container) {
+                if (!item || !container)
+                    return false;
+                const QPointF position = item->mapToItem(container, QPointF(0, 0));
+                return position.x() >= -0.5 && position.y() >= -0.5
+                    && position.x() + item->width() <= container->width() + 0.5
+                    && position.y() + item->height() <= container->height() + 0.5;
+            };
+
+            QQuickItem *denseEditor = nullptr;
+            const auto editors = rootObject->findChildren<QQuickItem *>(QStringLiteral("rowEditor"));
+            for (QQuickItem *candidate : editors) {
+                if (candidate->property("text").toString() == longEntryText && candidate->isVisible()) {
+                    denseEditor = candidate;
+                    break;
+                }
+            }
+            QQuickItem *denseDelegate = denseEditor;
+            while (denseDelegate && denseDelegate->objectName() != QStringLiteral("entryRow"))
+                denseDelegate = denseDelegate->parentItem();
+            if (!denseEditor || !denseDelegate || denseEditor->width() < 144.0
+                || !itemFitsListWidth(denseEditor, entryListItem)) {
+                std::fprintf(stderr,
+                    "VISUAL CAPTURE FAILURE: editor compacto precisa ter 144dp e caber na lista; largura recebida %.1fdp.\n",
+                    denseEditor ? denseEditor->width() : 0.0);
+                app.exit(88);
+                return;
+            }
+
+            QQuickItem *denseMetadata = denseDelegate->findChild<QQuickItem *>(
+                QStringLiteral("compactMetadataRow"));
+            QQuickItem *denseMarker = denseDelegate->findChild<QQuickItem *>(
+                QStringLiteral("markerAction"));
+            QQuickItem *denseSchedule = denseDelegate->findChild<QQuickItem *>(
+                QStringLiteral("scheduleAction"));
+            QQuickItem *denseDiscard = denseDelegate->findChild<QQuickItem *>(
+                QStringLiteral("discardAction"));
+            if (!denseMetadata || !denseMetadata->isVisible()
+                || !denseMarker || !denseSchedule || !denseDiscard
+                || denseMarker->width() < 48.0 || denseMarker->height() < 48.0
+                || denseSchedule->width() < 48.0 || denseSchedule->height() < 48.0
+                || denseDiscard->width() < 48.0 || denseDiscard->height() < 48.0
+                || denseMetadata->y() <= denseEditor->y()) {
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: segunda linha ou alvos de toque de 48dp não foram preservados.\n");
+                app.exit(88);
+                return;
+            }
+
+            for (const QString &objectName : {
+                     QStringLiteral("markerAction"), QStringLiteral("rowEditor"),
+                     QStringLiteral("scheduleAction"), QStringLiteral("discardAction"),
+                     QStringLiteral("compactMetadataRow"), QStringLiteral("compactMonthDate"),
+                     QStringLiteral("compactStatusSignals"), QStringLiteral("compactCollection"),
+                     QStringLiteral("compactDestination")}) {
+                const auto items = denseDelegate->findChildren<QQuickItem *>(objectName);
+                for (QQuickItem *item : items) {
+                    if (item->isVisible() && !itemFitsListWidth(item, entryListItem)) {
+                        std::fprintf(stderr,
+                            "VISUAL CAPTURE FAILURE: item %s ultrapassa a largura útil da lista.\n",
+                            objectName.toLocal8Bit().constData());
+                        app.exit(88);
+                        return;
+                    }
+                }
+            }
+
+            themeSettings.setMode(QStringLiteral("light"));
             settleFrame();
-            ok = saveFrame(QStringLiteral("Mes-Claro.png")) && ok;
+            ok = saveFrame(QStringLiteral("Hoje-Claro.png")) && ok;
 
             themeSettings.setMode(QStringLiteral("dark"));
             controller.navigate(QStringLiteral("daily"));
             settleFrame();
             ok = saveFrame(QStringLiteral("Hoje-Escuro.png")) && ok;
+
+            controller.navigate(QStringLiteral("search"));
+            controller.setSearchTerm(QStringLiteral("Texto longo"));
+            settleFrame();
+            ok = saveFrame(QStringLiteral("Busca-Escuro.png")) && ok;
+
+            controller.navigate(QStringLiteral("future"));
+            settleFrame();
+            ok = saveFrame(QStringLiteral("Futuro-Escuro.png")) && ok;
 
             controller.navigate(QStringLiteral("monthly"));
             settleFrame();
@@ -318,48 +452,104 @@ int main(int argc, char *argv[])
             QObject *scheduleDialog = rootObject->findChild<QObject *>(QStringLiteral("scheduleDialog"));
             QObject *scheduleField = rootObject->findChild<QObject *>(QStringLiteral("scheduleField"));
             if (!settingsDialog || !scheduleDialog || !scheduleField) {
-                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: os diálogos ou campo de agendamento não foram criados.\n");
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: diálogos ou campo de agendamento não foram criados.\n");
                 ok = false;
             } else {
-                themeSettings.setMode(QStringLiteral("light"));
-                ok = QMetaObject::invokeMethod(settingsDialog, "open") && ok;
-                settleFrame();
-                ok = saveFrame(QStringLiteral("Configuracoes-Claro.png")) && ok;
-                QMetaObject::invokeMethod(settingsDialog, "close");
-                settleFrame();
-
-                themeSettings.setMode(QStringLiteral("dark"));
                 ok = QMetaObject::invokeMethod(settingsDialog, "open") && ok;
                 settleFrame();
                 ok = saveFrame(QStringLiteral("Configuracoes-Escuro.png")) && ok;
                 QMetaObject::invokeMethod(settingsDialog, "close");
                 settleFrame();
 
-                for (int themeIndex = 0; themeIndex < 2; ++themeIndex) {
-                    const bool dark = themeIndex == 1;
-                    themeSettings.setMode(dark ? QStringLiteral("dark") : QStringLiteral("light"));
-                    scheduleDialog->setProperty("entryId", scheduledEntryId);
-                    scheduleDialog->setProperty("hasExistingSchedule", true);
-                    scheduleField->setProperty("text", QStringLiteral("2027-02"));
-                    ok = QMetaObject::invokeMethod(scheduleDialog, "open") && ok;
-                    settleFrame();
-                    ok = saveFrame(dark ? QStringLiteral("Agendar-Existente-Escuro.png")
-                                        : QStringLiteral("Agendar-Existente-Claro.png")) && ok;
-                    QMetaObject::invokeMethod(scheduleDialog, "reject");
-                    settleFrame();
+                scheduleDialog->setProperty("entryId", overdueEntryId);
+                scheduleDialog->setProperty("hasExistingSchedule", true);
+                scheduleField->setProperty("text", overdueDate);
+                ok = QMetaObject::invokeMethod(scheduleDialog, "open") && ok;
+                settleFrame();
 
-                    scheduleDialog->setProperty("entryId", unscheduledEntryId);
-                    scheduleDialog->setProperty("hasExistingSchedule", false);
-                    scheduleField->setProperty("text", QString());
-                    ok = QMetaObject::invokeMethod(scheduleDialog, "open") && ok;
-                    settleFrame();
-                    ok = saveFrame(dark ? QStringLiteral("Agendar-Novo-Escuro.png")
-                                        : QStringLiteral("Agendar-Novo-Claro.png")) && ok;
-                    QMetaObject::invokeMethod(scheduleDialog, "reject");
-                    settleFrame();
+                const double dialogX = scheduleDialog->property("x").toDouble();
+                const double dialogY = scheduleDialog->property("y").toDouble();
+                const double dialogWidth = scheduleDialog->property("width").toDouble();
+                const double dialogHeight = scheduleDialog->property("height").toDouble();
+                if (!scheduleDialog->property("visible").toBool()
+                    || dialogX < -0.5 || dialogY < -0.5
+                    || dialogX + dialogWidth > renderedWindow->width() + 0.5
+                    || dialogY + dialogHeight > renderedWindow->height() + 0.5) {
+                    std::fprintf(stderr,
+                        "VISUAL CAPTURE FAILURE: diálogo fora da janela: x=%.1f y=%.1f w=%.1f h=%.1f, janela=%dx%d.\n",
+                        dialogX, dialogY, dialogWidth, dialogHeight,
+                        renderedWindow->width(), renderedWindow->height());
+                    app.exit(89);
+                    return;
                 }
+
+                QQuickItem *windowContent = renderedWindow->contentItem();
+                const QStringList scheduleChildren{
+                    QStringLiteral("scheduleField"),
+                    QStringLiteral("scheduleCompactRemove"),
+                    QStringLiteral("scheduleCompactCancel"),
+                    QStringLiteral("scheduleCompactConfirm")
+                };
+                for (const QString &objectName : scheduleChildren) {
+                    QQuickItem *item = rootObject->findChild<QQuickItem *>(objectName);
+                    if (!item || !item->isVisible() || !itemFitsBounds(item, windowContent)) {
+                        std::fprintf(stderr,
+                            "VISUAL CAPTURE FAILURE: filho %s está ausente ou fora da janela.\n",
+                            objectName.toLocal8Bit().constData());
+                        app.exit(89);
+                        return;
+                    }
+                    const QPointF position = item->mapToItem(windowContent, QPointF(0, 0));
+                    if (position.x() < dialogX - 0.5 || position.y() < dialogY - 0.5
+                        || position.x() + item->width() > dialogX + dialogWidth + 0.5
+                        || position.y() + item->height() > dialogY + dialogHeight + 0.5) {
+                        std::fprintf(stderr,
+                            "VISUAL CAPTURE FAILURE: filho %s ultrapassa o cartão de agendamento.\n",
+                            objectName.toLocal8Bit().constData());
+                        app.exit(89);
+                        return;
+                    }
+                }
+
+                for (const QString &objectName : {
+                         QStringLiteral("scheduleCompactRemove-label"),
+                         QStringLiteral("scheduleCompactCancel-label"),
+                         QStringLiteral("scheduleCompactConfirm-label")}) {
+                    QQuickItem *label = rootObject->findChild<QQuickItem *>(objectName);
+                    if (!label || label->property("implicitWidth").toDouble() > label->width() + 0.5) {
+                        std::fprintf(stderr,
+                            "VISUAL CAPTURE FAILURE: label %s está truncada.\n",
+                            objectName.toLocal8Bit().constData());
+                        app.exit(89);
+                        return;
+                    }
+                }
+
+                ok = saveFrame(QStringLiteral("Agendar-Existente-Escuro.png")) && ok;
+                QMetaObject::invokeMethod(scheduleDialog, "reject");
+                settleFrame();
+
+                themeSettings.setMode(QStringLiteral("light"));
+                scheduleDialog->setProperty("entryId", overdueEntryId);
+                scheduleDialog->setProperty("hasExistingSchedule", true);
+                scheduleField->setProperty("text", overdueDate);
+                ok = QMetaObject::invokeMethod(scheduleDialog, "open") && ok;
+                settleFrame();
+                ok = saveFrame(QStringLiteral("Agendar-Existente-Claro.png")) && ok;
+                QMetaObject::invokeMethod(scheduleDialog, "reject");
+                settleFrame();
             }
 
+            if (smokeFailureSeen.load()) {
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: Qt emitiu warning, critical ou fatal.\n");
+                app.exit(90);
+                return;
+            }
+            if (!ok) {
+                std::fprintf(stderr, "VISUAL CAPTURE FAILURE: uma ou mais imagens não foram geradas.\n");
+                app.exit(86);
+                return;
+            }
             app.exit(ok ? 0 : 86);
         });
     }

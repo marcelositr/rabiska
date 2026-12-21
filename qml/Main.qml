@@ -14,6 +14,12 @@ ApplicationWindow {
     minimumHeight: (Qt.platform.os === "android" || visualTestMode) ? 0 : 560
     property bool touchLayout: Qt.platform.os === "android" || visualTestMode
     property bool compactLayout: width < 600
+    property int expandedEntryMinimumWidth: (captureController.view === "monthly"
+        ? theme.monthlyDateColumn - theme.space1 : theme.markerWidth)
+        + theme.statusColumnWidth + 144 + theme.collectionColumnWidth
+        + theme.destinationColumnWidth
+        + 2 * (touchLayout ? 48 : 40) + 6 * theme.markerTextGap
+    property bool compactEntryLayout: entryList.width < expandedEntryMinimumWidth
     visible: true
     title: qsTr("Rabiska")
     color: theme.paper
@@ -62,13 +68,15 @@ ApplicationWindow {
         font.family: theme.monoFamily
         font.pixelSize: theme.metadataSize
         elide: Text.ElideRight
+        maximumLineCount: 1
         verticalAlignment: Text.AlignVCenter
     }
 
     component DialogButton: Button {
         id: dialogButton
         property bool emphasized: false
-        implicitHeight: theme.dialogButtonHeight
+        implicitHeight: window.compactLayout ? Math.max(theme.dialogButtonHeight, 48) : theme.dialogButtonHeight
+        Layout.minimumHeight: window.compactLayout ? 48 : 0
         padding: 0
         font.pixelSize: theme.bodySize
         background: Rectangle {
@@ -84,7 +92,8 @@ ApplicationWindow {
             font.weight: dialogButton.emphasized ? Font.DemiBold : Font.Normal
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
+            elide: Text.ElideNone
+            objectName: dialogButton.objectName + "-label"
         }
     }
 
@@ -488,6 +497,16 @@ ApplicationWindow {
         property string validationMessage: ""
         property bool hasExistingSchedule: false
 
+        function confirmSchedule() {
+            if (captureController.schedule(scheduleDialog.entryId, scheduleField.text.trim())) {
+                scheduleDialog.validationMessage = ""
+                scheduleDialog.close()
+            } else {
+                scheduleDialog.validationMessage = captureController.error
+                scheduleField.forceActiveFocus()
+            }
+        }
+
         contentItem: ColumnLayout {
             spacing: theme.space3
             Label {
@@ -500,6 +519,9 @@ ApplicationWindow {
                 id: scheduleField
                 objectName: "scheduleField"
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.maximumWidth: window.compactLayout
+                    ? Math.max(0, scheduleDialog.width - theme.space4 * 2) : Number.POSITIVE_INFINITY
                 Layout.preferredHeight: window.touchLayout ? 56 : theme.captureHeight
                 selectByMouse: true
                 color: theme.ink
@@ -513,12 +535,13 @@ ApplicationWindow {
                     border.width: scheduleField.activeFocus ? theme.focusBorderWidth : theme.dialogBorderWidth
                     radius: theme.dialogRadius
                 }
-                onAccepted: scheduleDialogButton.clicked()
+                onAccepted: scheduleDialog.confirmSchedule()
                 onTextEdited: scheduleDialog.validationMessage = ""
                 Keys.onEscapePressed: scheduleDialog.reject()
             }
             Label {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 text: qsTr("Use ano-mês (2027-02) ou uma data completa (2027-02-14).")
                 color: theme.secondaryInk
                 font.pixelSize: theme.utilitySize
@@ -526,6 +549,7 @@ ApplicationWindow {
             }
             Label {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 visible: scheduleDialog.validationMessage.length > 0
                 text: scheduleDialog.validationMessage
                 color: theme.error
@@ -534,9 +558,11 @@ ApplicationWindow {
             }
             RowLayout {
                 Layout.fillWidth: true
+                visible: !window.compactLayout
                 spacing: theme.space2
                 Item { Layout.fillWidth: true }
                 DialogButton {
+                    objectName: "scheduleWideRemove"
                     visible: scheduleDialog.hasExistingSchedule
                     text: qsTr("Remover agendamento")
                     Layout.preferredWidth: theme.scheduleRemoveButtonWidth
@@ -548,23 +574,60 @@ ApplicationWindow {
                     }
                 }
                 DialogButton {
+                    objectName: "scheduleWideCancel"
                     text: qsTr("Cancelar")
                     Layout.preferredWidth: theme.dialogSecondaryButtonWidth
                     onClicked: scheduleDialog.reject()
                 }
                 DialogButton {
                     id: scheduleDialogButton
+                    objectName: "scheduleWideConfirm"
                     text: qsTr("Agendar/migrar")
                     emphasized: true
                     Layout.preferredWidth: theme.schedulePrimaryButtonWidth
+                    onClicked: scheduleDialog.confirmSchedule()
+                }
+            }
+            ColumnLayout {
+                visible: window.compactLayout
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: theme.space2
+
+                DialogButton {
+                    objectName: "scheduleCompactRemove"
+                    visible: scheduleDialog.hasExistingSchedule
+                    text: qsTr("Remover agendamento")
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredHeight: 48
                     onClicked: {
-                        if (captureController.schedule(scheduleDialog.entryId, scheduleField.text.trim())) {
-                            scheduleDialog.validationMessage = ""
+                        if (captureController.removeSchedule(scheduleDialog.entryId))
                             scheduleDialog.close()
-                        } else {
+                        else
                             scheduleDialog.validationMessage = captureController.error
-                            scheduleField.forceActiveFocus()
-                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: theme.space2
+                    DialogButton {
+                        objectName: "scheduleCompactCancel"
+                        text: qsTr("Cancelar")
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredHeight: 48
+                        onClicked: scheduleDialog.reject()
+                    }
+                    DialogButton {
+                        objectName: "scheduleCompactConfirm"
+                        text: qsTr("Agendar/migrar")
+                        emphasized: true
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredHeight: 48
+                        onClicked: scheduleDialog.confirmSchedule()
                     }
                 }
             }
@@ -1030,6 +1093,7 @@ ApplicationWindow {
 
                     delegate: Item {
                         id: entryRow
+                        objectName: "entryRow"
                         required property var modelData
                         property alias editor: rowEditor
                         Component.onCompleted: {
@@ -1051,12 +1115,15 @@ ApplicationWindow {
                         width: entryList.width
                         height: modelData.is_ghost === true
                             ? (window.touchLayout ? 52 : theme.ghostLineHeight)
-                            : Math.max(window.touchLayout ? 52 : theme.lineHeight, rowEditor.contentHeight + 8)
+                            : window.compactEntryLayout
+                                ? entryRows.implicitHeight
+                                : Math.max(window.touchLayout ? 52 : theme.lineHeight, rowEditor.contentHeight + 8)
 
                         HoverHandler { id: rowHover }
 
                         Rectangle {
-                            x: captureController.view === "monthly" ? theme.monthlyDateColumn : theme.dailyMarkerColumn
+                            x: captureController.view === "monthly" && !window.compactEntryLayout
+                                ? theme.monthlyDateColumn : theme.dailyMarkerColumn
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
                             width: 1
@@ -1090,15 +1157,27 @@ ApplicationWindow {
             FocusOverlay {}
         }
 
-                        RowLayout {
+                        ColumnLayout {
+                            id: entryRows
                             anchors.fill: parent
-                            spacing: theme.markerTextGap
+                            spacing: 0
                             visible: modelData.is_ghost !== true
+
+                            RowLayout {
+                                id: entryMainRow
+                                Layout.fillWidth: true
+                                spacing: theme.markerTextGap
 
                             ToolButton {
                                 id: markerAction
-                                Layout.preferredWidth: captureController.view === "monthly" ? theme.monthlyDateColumn - theme.space1 : theme.markerWidth
-                                text: captureController.view === "monthly"
+                                objectName: "markerAction"
+                                Layout.preferredWidth: window.compactEntryLayout ? 48
+                                    : captureController.view === "monthly" ? theme.monthlyDateColumn - theme.space1 : theme.markerWidth
+                                Layout.minimumWidth: window.compactEntryLayout ? 48 : 0
+                                Layout.maximumWidth: window.compactEntryLayout ? 48 : Number.POSITIVE_INFINITY
+                                Layout.preferredHeight: window.compactEntryLayout ? 48 : implicitHeight
+                                Layout.minimumHeight: window.compactEntryLayout && window.touchLayout ? 48 : 0
+                                text: captureController.view === "monthly" && !window.compactEntryLayout
                                       ? (modelData.active_date || "") + "\n" + (modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
                                       : (modelData.status === 2 ? "×" : modelData.status === 1 ? "X" : modelData.kind === 1 ? "+" : modelData.kind === 2 ? "=" : modelData.kind === 3 ? "~" : " ")
                                 enabled: modelData.status !== 2
@@ -1120,6 +1199,8 @@ ApplicationWindow {
         }
 
                             RowLayout {
+                                objectName: "expandedStatusColumn"
+                                visible: !window.compactEntryLayout
                                 Layout.preferredWidth: theme.statusColumnWidth
                                 Layout.minimumWidth: theme.statusColumnWidth
                                 Layout.maximumWidth: theme.statusColumnWidth
@@ -1162,6 +1243,7 @@ ApplicationWindow {
                                         window.activeEntryEditor = null
                                 }
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: window.compactEntryLayout ? 144 : 0
                                 Layout.minimumHeight: theme.editorLineHeight
                                 Layout.preferredHeight: Math.max(theme.editorLineHeight, contentHeight + topPadding + bottomPadding)
                                 leftPadding: theme.editorHorizontalPadding
@@ -1195,19 +1277,24 @@ ApplicationWindow {
                             }
 
                             MetadataLabel {
+                                objectName: "expandedCollection"
                                 Layout.maximumWidth: theme.collectionColumnWidth
-                                visible: modelData.collection.length > 0
+                                visible: !window.compactEntryLayout && modelData.collection.length > 0
                                 text: "#" + modelData.collection
                             }
                             MetadataLabel {
+                                objectName: "expandedDestination"
                                 Layout.maximumWidth: theme.destinationColumnWidth
-                                visible: modelData.scheduled_date.length > 0 || modelData.scheduled_month.length > 0
+                                visible: !window.compactEntryLayout && (modelData.scheduled_date.length > 0 || modelData.scheduled_month.length > 0)
                                 text: ">" + (modelData.scheduled_date || modelData.scheduled_month)
                             }
                             ToolButton {
                                 id: scheduleAction
+                                objectName: "scheduleAction"
                                 Layout.preferredWidth: window.touchLayout ? 48 : implicitWidth
+                                Layout.minimumWidth: window.compactEntryLayout && window.touchLayout ? 48 : 0
                                 Layout.preferredHeight: window.touchLayout ? 48 : implicitHeight
+                                Layout.minimumHeight: window.compactEntryLayout && window.touchLayout ? 48 : 0
                                 opacity: window.touchLayout ? 1.0 : rowHover.hovered || rowEditor.activeFocus || activeFocus ? 1.0 : 0.20
                                 Accessible.name: qsTr("Agendar esta linha")
                                 text: ">"
@@ -1228,8 +1315,11 @@ ApplicationWindow {
         }
                             ToolButton {
                                 id: discardAction
+                                objectName: "discardAction"
                                 Layout.preferredWidth: window.touchLayout ? 48 : implicitWidth
+                                Layout.minimumWidth: window.compactEntryLayout && window.touchLayout ? 48 : 0
                                 Layout.preferredHeight: window.touchLayout ? 48 : implicitHeight
+                                Layout.minimumHeight: window.compactEntryLayout && window.touchLayout ? 48 : 0
                                 enabled: modelData.status !== 2
                                 opacity: window.touchLayout ? 1.0 : rowHover.hovered || rowEditor.activeFocus || activeFocus ? 1.0 : 0.20
                                 Accessible.name: qsTr("Descartar esta linha")
@@ -1241,6 +1331,87 @@ ApplicationWindow {
 
             FocusOverlay {}
         }
+                            }
+
+                            RowLayout {
+                                id: compactMetadataRow
+                                objectName: "compactMetadataRow"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.leftMargin: theme.markerWidth + theme.markerTextGap
+                                Layout.preferredHeight: 24
+                                Layout.minimumHeight: 24
+                                Layout.maximumHeight: 24
+                                visible: window.compactEntryLayout && (
+                                    captureController.view === "monthly"
+                                    || modelData.priority || modelData.inspiration || modelData.overdue
+                                    || modelData.collection.length > 0
+                                    || modelData.scheduled_date.length > 0
+                                    || modelData.scheduled_month.length > 0)
+                                spacing: theme.markerTextGap
+
+                                MetadataLabel {
+                                    objectName: "compactMonthDate"
+                                    visible: captureController.view === "monthly"
+                                    text: String(modelData.active_date || "")
+                                    Layout.preferredWidth: 76
+                                    Layout.minimumWidth: 0
+                                    Layout.maximumWidth: 76
+                                }
+                                RowLayout {
+                                    objectName: "compactStatusSignals"
+                                    visible: modelData.priority || modelData.inspiration || modelData.overdue
+                                    Layout.minimumWidth: 0
+                                    spacing: theme.statusBadgeGap
+                                    Label {
+                                        visible: modelData.priority
+                                        text: "*"
+                                        color: theme.pen
+                                        font.family: theme.monoFamily
+                                        font.pixelSize: theme.bodySize
+                                        font.bold: true
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                    }
+                                    Label {
+                                        visible: modelData.inspiration
+                                        text: "!"
+                                        color: theme.pen
+                                        font.family: theme.monoFamily
+                                        font.pixelSize: theme.bodySize
+                                        font.bold: true
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                    }
+                                    Label {
+                                        visible: modelData.overdue
+                                        text: qsTr("Vencida")
+                                        color: theme.error
+                                        font.pixelSize: theme.metadataSize
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                        Layout.minimumWidth: 0
+                                    }
+                                }
+                                MetadataLabel {
+                                    objectName: "compactCollection"
+                                    visible: modelData.collection.length > 0
+                                    text: "#" + modelData.collection
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredWidth: theme.collectionColumnWidth
+                                    Layout.maximumWidth: theme.collectionColumnWidth
+                                }
+                                MetadataLabel {
+                                    objectName: "compactDestination"
+                                    visible: modelData.scheduled_date.length > 0 || modelData.scheduled_month.length > 0
+                                    text: ">" + (modelData.scheduled_date || modelData.scheduled_month)
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredWidth: theme.destinationColumnWidth
+                                    Layout.maximumWidth: theme.destinationColumnWidth
+                                }
+                            }
                         }
                     }
                 }
