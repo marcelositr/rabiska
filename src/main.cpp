@@ -286,8 +286,8 @@ int main(int argc, char *argv[])
             const QString monthEntryText = QStringLiteral("Entrada agendada neste mês");
             const QString futureEntryText = QStringLiteral("Entrada reservada para o próximo mês");
 
-            if (!controller.capture(QStringLiteral("+ ") + longEntryText
-                                    + QStringLiteral(" * ! #compacto"))
+            if (!controller.capture(QStringLiteral("+ * ! ") + longEntryText
+                                    + QStringLiteral(" #compacto"))
                 || !controller.capture(QStringLiteral("+ ") + monthEntryText
                                        + QStringLiteral(" #mes"))
                 || !controller.capture(QStringLiteral("+ ") + futureEntryText
@@ -402,7 +402,8 @@ int main(int argc, char *argv[])
                 || denseMarker->width() < 48.0 || denseMarker->height() < 48.0
                 || denseSchedule->width() < 48.0 || denseSchedule->height() < 48.0
                 || denseDiscard->width() < 48.0 || denseDiscard->height() < 48.0
-                || denseMetadata->y() <= denseEditor->y()) {
+                || denseMetadata->mapToItem(denseDelegate, QPointF(0, 0)).y()
+                    <= denseEditor->mapToItem(denseDelegate, QPointF(0, 0)).y()) {
                 std::fprintf(stderr, "VISUAL CAPTURE FAILURE: segunda linha ou alvos de toque de 48dp não foram preservados.\n");
                 app.exit(88);
                 return;
