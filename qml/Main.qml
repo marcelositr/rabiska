@@ -14,6 +14,20 @@ ApplicationWindow {
     minimumHeight: (Qt.platform.os === "android" || visualTestMode) ? 0 : 560
     property bool touchLayout: Qt.platform.os === "android" || visualTestMode
     property bool compactLayout: width < 600
+    property bool compactKeyboardSimulation: visualTestMode
+        && (settingsDialog.visible || scheduleDialog.visible)
+    property bool compactDialogMode: compactLayout || height < 560 || Qt.inputMethod.visible
+    property real compactKeyboardTop: {
+        if (Qt.inputMethod.visible) {
+            const keyboard = Qt.inputMethod.keyboardRectangle
+            if (keyboard.height > 0 && keyboard.y > 0)
+                return Math.max(0, Math.min(height, keyboard.y))
+            return height * 0.42
+        }
+        return compactKeyboardSimulation ? height * 0.42 : height
+    }
+    property real compactDialogMaximumHeight: Math.max(0,
+        compactKeyboardTop - theme.dialogInset * 2)
     property int expandedEntryMinimumWidth: (captureController.view === "monthly"
         ? theme.monthlyDateColumn - theme.space1 : theme.markerWidth)
         + theme.statusColumnWidth + 144 + theme.collectionColumnWidth
@@ -75,8 +89,8 @@ ApplicationWindow {
     component DialogButton: Button {
         id: dialogButton
         property bool emphasized: false
-        implicitHeight: window.compactLayout ? Math.max(theme.dialogButtonHeight, 48) : theme.dialogButtonHeight
-        Layout.minimumHeight: window.compactLayout ? 48 : 0
+        implicitHeight: window.compactDialogMode ? Math.max(theme.dialogButtonHeight, 48) : theme.dialogButtonHeight
+        Layout.minimumHeight: window.compactDialogMode ? 48 : 0
         padding: 0
         font.pixelSize: theme.bodySize
         background: Rectangle {
@@ -359,118 +373,151 @@ ApplicationWindow {
         id: settingsDialog
         objectName: "settingsDialog"
         modal: true
-        anchors.centerIn: Overlay.overlay
         width: Math.min(theme.dialogWidth, window.width - theme.dialogInset * 2)
+        height: window.compactDialogMode
+            ? Math.min(implicitHeight, window.compactDialogMaximumHeight) : implicitHeight
+        anchors.horizontalCenter: Overlay.overlay.horizontalCenter
+        y: window.compactDialogMode
+            ? Math.max(theme.dialogInset, (window.compactKeyboardTop - height) / 2)
+            : (Overlay.overlay.height - height) / 2
         padding: theme.space4
         standardButtons: Dialog.NoButton
 
         contentItem: ColumnLayout {
-            id: settingsContent
+            id: settingsDialogContent
             spacing: theme.space4
-            Label {
-                text: qsTr("Aparência")
-                color: theme.ink
-                font.pixelSize: theme.sectionSize
-                font.weight: Font.DemiBold
-            }
-            RowLayout {
-                spacing: theme.space2
-                ToolButton {
-                    text: qsTr("Claro")
-                    checkable: true
-                    checked: !theme.dark
-                    onClicked: themeSettings.mode = "light"
-                    font.pixelSize: theme.bodySize
-                }
-                ToolButton {
-                    text: qsTr("Escuro")
-                    checkable: true
-                    checked: theme.dark
-                    onClicked: themeSettings.mode = "dark"
-                    font.pixelSize: theme.bodySize
-                }
-            }
-            PaperSeparator {}
-            Label {
-                text: qsTr("Atalhos de teclado")
-                color: theme.ink
-                font.pixelSize: theme.sectionSize
-                font.weight: Font.DemiBold
-            }
-            ColumnLayout {
-                spacing: theme.shortcutRowGap
-                Repeater {
-                    model: [
-                        ["Ctrl+L", qsTr("Focar captura")],
-                        ["Ctrl+F", qsTr("Abrir busca")],
-                        ["Ctrl+Z", qsTr("Desfazer registro")],
-                        ["Enter", qsTr("Registrar linha / confirmar")],
-                        ["Esc", qsTr("Cancelar diálogo")]
-                    ]
-                    delegate: RowLayout {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        Label {
-                            text: modelData[0]
-                            color: theme.pen
-                            font.family: theme.monoFamily
+
+            ScrollView {
+                id: settingsScroll
+                objectName: "settingsScroll"
+                Layout.fillWidth: true
+                Layout.fillHeight: window.compactDialogMode
+                Layout.minimumHeight: 0
+                Layout.preferredHeight: settingsScrollContent.implicitHeight
+                implicitHeight: settingsScrollContent.implicitHeight
+                padding: 0
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                ColumnLayout {
+                    id: settingsScrollContent
+                    width: settingsScroll.availableWidth
+                    spacing: theme.space4
+
+                    Label {
+                        text: qsTr("Aparência")
+                        color: theme.ink
+                        font.pixelSize: theme.sectionSize
+                        font.weight: Font.DemiBold
+                    }
+                    RowLayout {
+                        spacing: theme.space2
+                        ToolButton {
+                            text: qsTr("Claro")
+                            checkable: true
+                            checked: !theme.dark
+                            onClicked: themeSettings.mode = "light"
                             font.pixelSize: theme.bodySize
-                            Layout.preferredWidth: theme.shortcutKeyWidth
                         }
-                        Label {
-                            text: modelData[1]
-                            color: theme.secondaryInk
+                        ToolButton {
+                            text: qsTr("Escuro")
+                            checkable: true
+                            checked: theme.dark
+                            onClicked: themeSettings.mode = "dark"
                             font.pixelSize: theme.bodySize
+                        }
+                    }
+                    PaperSeparator {
+                        visible: !window.compactDialogMode
+                    }
+                    Label {
+                        visible: !window.compactDialogMode
+                        text: qsTr("Atalhos de teclado")
+                        color: theme.ink
+                        font.pixelSize: theme.sectionSize
+                        font.weight: Font.DemiBold
+                    }
+                    ColumnLayout {
+                        visible: !window.compactDialogMode
+                        spacing: theme.shortcutRowGap
+                        Repeater {
+                            model: [
+                                ["Ctrl+L", qsTr("Focar captura")],
+                                ["Ctrl+F", qsTr("Abrir busca")],
+                                ["Ctrl+Z", qsTr("Desfazer registro")],
+                                ["Enter", qsTr("Registrar linha / confirmar")],
+                                ["Esc", qsTr("Cancelar diálogo")]
+                            ]
+                            delegate: RowLayout {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Label {
+                                    text: modelData[0]
+                                    color: theme.pen
+                                    font.family: theme.monoFamily
+                                    font.pixelSize: theme.bodySize
+                                    Layout.preferredWidth: theme.shortcutKeyWidth
+                                }
+                                Label {
+                                    text: modelData[1]
+                                    color: theme.secondaryInk
+                                    font.pixelSize: theme.bodySize
+                                    Layout.fillWidth: true
+                                }
+                            }
+                        }
+                    }
+                    PaperSeparator {}
+                    Label {
+                        text: qsTr("Dados e backup")
+                        color: theme.ink
+                        font.pixelSize: theme.sectionSize
+                        font.weight: Font.DemiBold
+                    }
+                    RowLayout {
+                        spacing: theme.space2
+                        DialogButton {
+                            text: qsTr("Importar")
                             Layout.fillWidth: true
+                            onClicked: importDialog.open()
                         }
+                        DialogButton {
+                            text: qsTr("Exportar")
+                            Layout.fillWidth: true
+                            onClicked: exportDialog.open()
+                        }
+                    }
+                    PaperSeparator {}
+                    Label {
+                        text: qsTr("Sobre")
+                        color: theme.ink
+                        font.pixelSize: theme.sectionSize
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        text: qsTr("Rabiska · versão 0.1.0")
+                        color: theme.ink
+                        font.pixelSize: theme.bodySize
+                    }
+                    Label {
+                        text: qsTr("Licença GPL-3.0-or-later")
+                        color: theme.secondaryInk
+                        font.pixelSize: theme.bodySize
+                    }
+                    Label {
+                        text: "github.com/marcelositr/rabiska"
+                        color: theme.pen
+                        font.pixelSize: theme.bodySize
+                        font.underline: true
+                        TapHandler { onTapped: Qt.openUrlExternally("https://github.com/marcelositr/rabiska") }
                     }
                 }
             }
-            PaperSeparator {}
-            Label {
-                text: qsTr("Dados e backup")
-                color: theme.ink
-                font.pixelSize: theme.sectionSize
-                font.weight: Font.DemiBold
-            }
-            RowLayout {
-                spacing: theme.space2
-                DialogButton {
-                    text: qsTr("Importar")
-                    Layout.fillWidth: true
-                    onClicked: importDialog.open()
-                }
-                DialogButton {
-                    text: qsTr("Exportar")
-                    Layout.fillWidth: true
-                    onClicked: exportDialog.open()
-                }
-            }
-            PaperSeparator {}
-            Label {
-                text: qsTr("Sobre")
-                color: theme.ink
-                font.pixelSize: theme.sectionSize
-                font.weight: Font.DemiBold
-            }
-            Label {
-                text: qsTr("Rabiska · versão 0.1.0")
-                color: theme.ink
-                font.pixelSize: theme.bodySize
-            }
-            Label {
-                text: qsTr("Licença GPL-3.0-or-later")
-                color: theme.secondaryInk
-                font.pixelSize: theme.bodySize
-            }
-            Label {
-                text: "github.com/marcelositr/rabiska"
-                color: theme.pen
-                font.pixelSize: theme.bodySize
-                font.underline: true
-                TapHandler { onTapped: Qt.openUrlExternally("https://github.com/marcelositr/rabiska") }
-            }
+
             DialogButton {
+                objectName: "settingsCloseButton"
                 text: qsTr("Fechar")
                 Layout.alignment: Qt.AlignRight
                 Layout.preferredWidth: theme.dialogCloseButtonWidth
@@ -490,8 +537,13 @@ ApplicationWindow {
         objectName: "scheduleDialog"
         modal: true
         width: Math.min(theme.dialogWidth, window.width - theme.dialogInset * 2)
+        height: window.compactDialogMode
+            ? Math.min(implicitHeight, window.compactDialogMaximumHeight) : implicitHeight
+        anchors.horizontalCenter: Overlay.overlay.horizontalCenter
+        y: window.compactDialogMode
+            ? Math.max(theme.dialogInset, (window.compactKeyboardTop - height) / 2)
+            : (Overlay.overlay.height - height) / 2
         padding: theme.space4
-        anchors.centerIn: Overlay.overlay
         standardButtons: Dialog.NoButton
         property string entryId: ""
         property string validationMessage: ""
@@ -508,57 +560,84 @@ ApplicationWindow {
         }
 
         contentItem: ColumnLayout {
+            id: scheduleDialogContent
             spacing: theme.space3
-            Label {
-                text: qsTr("Agendar ou migrar")
-                color: theme.ink
-                font.pixelSize: theme.titleSize
-                font.weight: Font.DemiBold
-            }
-            TextField {
-                id: scheduleField
-                objectName: "scheduleField"
+
+            ScrollView {
+                id: scheduleFormScroll
+                objectName: "scheduleFormScroll"
                 Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                Layout.maximumWidth: window.compactLayout
-                    ? Math.max(0, scheduleDialog.width - theme.space4 * 2) : Number.POSITIVE_INFINITY
-                Layout.preferredHeight: window.touchLayout ? 56 : theme.captureHeight
-                selectByMouse: true
-                color: theme.ink
-                font.family: theme.monoFamily
-                font.pixelSize: theme.bodySize
-                topPadding: theme.space2
-                bottomPadding: theme.space2
-                background: Rectangle {
-                    color: theme.paper
-                    border.color: scheduleField.activeFocus ? theme.pen : theme.rule
-                    border.width: scheduleField.activeFocus ? theme.focusBorderWidth : theme.dialogBorderWidth
-                    radius: theme.dialogRadius
+                Layout.fillHeight: window.compactDialogMode
+                Layout.minimumHeight: 0
+                Layout.preferredHeight: scheduleFormContent.implicitHeight
+                implicitHeight: scheduleFormContent.implicitHeight
+                padding: 0
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                ColumnLayout {
+                    id: scheduleFormContent
+                    width: scheduleFormScroll.availableWidth
+                    spacing: theme.space3
+
+                    Label {
+                        text: qsTr("Agendar ou migrar")
+                        color: theme.ink
+                        font.pixelSize: theme.titleSize
+                        font.weight: Font.DemiBold
+                    }
+                    TextField {
+                        id: scheduleField
+                        objectName: "scheduleField"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.maximumWidth: window.compactLayout
+                            ? Math.max(0, scheduleDialog.width - theme.space4 * 2) : Number.POSITIVE_INFINITY
+                        Layout.preferredHeight: window.touchLayout ? 56 : theme.captureHeight
+                        selectByMouse: true
+                        color: theme.ink
+                        font.family: theme.monoFamily
+                        font.pixelSize: theme.bodySize
+                        topPadding: theme.space2
+                        bottomPadding: theme.space2
+                        EnterKey.type: Qt.EnterKeyDone
+                        inputMethodHints: Qt.ImhDate | Qt.ImhPreferNumbers | Qt.ImhNoPredictiveText
+                        background: Rectangle {
+                            color: theme.paper
+                            border.color: scheduleField.activeFocus ? theme.pen : theme.rule
+                            border.width: scheduleField.activeFocus ? theme.focusBorderWidth : theme.dialogBorderWidth
+                            radius: theme.dialogRadius
+                        }
+                        onAccepted: scheduleDialog.confirmSchedule()
+                        onTextEdited: scheduleDialog.validationMessage = ""
+                        Keys.onEscapePressed: scheduleDialog.reject()
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: qsTr("Use ano-mês (2027-02) ou uma data completa (2027-02-14).")
+                        color: theme.secondaryInk
+                        font.pixelSize: theme.utilitySize
+                        wrapMode: Text.WordWrap
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        visible: scheduleDialog.validationMessage.length > 0
+                        text: scheduleDialog.validationMessage
+                        color: theme.error
+                        font.pixelSize: theme.utilitySize
+                        wrapMode: Text.WordWrap
+                    }
                 }
-                onAccepted: scheduleDialog.confirmSchedule()
-                onTextEdited: scheduleDialog.validationMessage = ""
-                Keys.onEscapePressed: scheduleDialog.reject()
             }
-            Label {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                text: qsTr("Use ano-mês (2027-02) ou uma data completa (2027-02-14).")
-                color: theme.secondaryInk
-                font.pixelSize: theme.utilitySize
-                wrapMode: Text.WordWrap
-            }
-            Label {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                visible: scheduleDialog.validationMessage.length > 0
-                text: scheduleDialog.validationMessage
-                color: theme.error
-                font.pixelSize: theme.utilitySize
-                wrapMode: Text.WordWrap
-            }
+
             RowLayout {
+                objectName: "scheduleWideActions"
                 Layout.fillWidth: true
-                visible: !window.compactLayout
+                visible: !window.compactDialogMode
                 spacing: theme.space2
                 Item { Layout.fillWidth: true }
                 DialogButton {
@@ -588,8 +667,10 @@ ApplicationWindow {
                     onClicked: scheduleDialog.confirmSchedule()
                 }
             }
+
             ColumnLayout {
-                visible: window.compactLayout
+                objectName: "scheduleCompactActions"
+                visible: window.compactDialogMode
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 spacing: theme.space2
@@ -609,6 +690,7 @@ ApplicationWindow {
                     }
                 }
                 RowLayout {
+                    objectName: "scheduleCompactPrimaryActions"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     spacing: theme.space2
@@ -642,6 +724,37 @@ ApplicationWindow {
             border.color: theme.rule
             border.width: theme.dialogBorderWidth
             radius: theme.dialogRadius
+        }
+    }
+
+    Rectangle {
+        id: visualKeyboardSurface
+        objectName: "visualKeyboardSurface"
+        visible: window.compactKeyboardSimulation
+        x: 0
+        y: window.compactKeyboardTop
+        width: window.width
+        height: Math.max(0, window.height - y)
+        z: 0
+        color: theme.sidebarSurface
+        border.color: theme.rule
+        border.width: theme.dialogBorderWidth
+
+        Rectangle {
+            width: 36
+            height: 3
+            radius: 2
+            color: theme.secondaryInk
+            opacity: 0.65
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.topMargin: theme.space2
+        }
+        Label {
+            anchors.centerIn: parent
+            text: qsTr("Área do teclado virtual · simulação CI")
+            color: theme.secondaryInk
+            font.pixelSize: theme.utilitySize
         }
     }
 
