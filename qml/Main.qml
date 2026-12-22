@@ -376,10 +376,11 @@ ApplicationWindow {
         width: Math.min(theme.dialogWidth, window.width - theme.dialogInset * 2)
         height: window.compactDialogMode
             ? Math.min(implicitHeight, window.compactDialogMaximumHeight) : implicitHeight
-        anchors.horizontalCenter: Overlay.overlay.horizontalCenter
+        parent: Overlay.overlay
+        x: (parent.width - width) / 2
         y: window.compactDialogMode
             ? Math.max(theme.dialogInset, (window.compactKeyboardTop - height) / 2)
-            : (Overlay.overlay.height - height) / 2
+            : (parent.height - height) / 2
         padding: theme.space4
         standardButtons: Dialog.NoButton
 
@@ -539,10 +540,11 @@ ApplicationWindow {
         width: Math.min(theme.dialogWidth, window.width - theme.dialogInset * 2)
         height: window.compactDialogMode
             ? Math.min(implicitHeight, window.compactDialogMaximumHeight) : implicitHeight
-        anchors.horizontalCenter: Overlay.overlay.horizontalCenter
+        parent: Overlay.overlay
+        x: (parent.width - width) / 2
         y: window.compactDialogMode
             ? Math.max(theme.dialogInset, (window.compactKeyboardTop - height) / 2)
-            : (Overlay.overlay.height - height) / 2
+            : (parent.height - height) / 2
         padding: theme.space4
         standardButtons: Dialog.NoButton
         property string entryId: ""
